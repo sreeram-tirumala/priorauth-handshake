@@ -32,15 +32,21 @@ protocol.db.transaction / ts, protocol.state_machine.InvalidTransition.
 
 from __future__ import annotations
 
+import json
 import sqlite3
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from protocol.cases import CaseRow
+from pydantic import ValidationError
+
+from protocol.cases import CaseRow, get_case
+from protocol.contracts import ContractError, UnknownContractError, validate_payload
+from protocol.db import ts
 from protocol.envelope import Envelope, MessageType, Party
-from protocol.signing import Keyring
+from protocol.signing import Keyring, SignatureError, StaleMessageError, sign, verify
 from protocol.state_machine import InvalidTransition
 
 ACK_TTL = timedelta(minutes=5)
@@ -105,7 +111,22 @@ def make_ack(
     'reply_message_id' only when it is not None (ack.v1 forbids null).
     Signed with protocol.signing.sign.
     """
-    raise NotImplementedError
+    payload: dict[str, Any] = {"acked_message_id": str(acked.message_id), "status": status}
+    if reply_message_id is not None:
+        payload["reply_message_id"] = reply_message_id
+    ack = Envelope(
+        message_id=uuid.uuid7(),
+        case_id=acked.case_id,
+        seq=acked.seq,
+        type=MessageType.ACK,
+        sender=me,
+        contract=CONTRACT_FOR[MessageType.ACK],
+        sent_at=now,
+        deadline_at=now + ACK_TTL,
+        payload=payload,
+        traceparent=acked.traceparent,
+    )
+    return sign(ack, keyring)
 
 
 def receive(
@@ -156,7 +177,113 @@ def receive(
     The connection must not be in a transaction when called. `now` is injected for
     tests; the app passes datetime.now(UTC).
     """
-    raise NotImplementedError
+    if conn.in_transaction:
+        raise RuntimeError("receive() must be called outside a transaction")
+
+    # 1. Parse. Nothing is written on failure.
+    try:
+        env = Envelope.model_validate_json(body)
+    except (ValidationError, ValueError) as e:
+        return Receipt(400, None, f"unparseable: {e}")
+    if env.type == MessageType.ACK:
+        return Receipt(400, None, "acks are not accepted on the inbox")
+
+    # 2. Authenticate before reading or writing anything else (invariant 6).
+    other = Party.PROVIDER if me == Party.PAYER else Party.PAYER
+    try:
+        verify(env, keyring, now=now, expected_sender=other)
+    except (SignatureError, StaleMessageError) as e:
+        return Receipt(401, None, f"unauthentic: {e}")
+
+    def ack(status: str, reply: str | None = None, reason: str = "") -> Receipt:
+        return Receipt(200, make_ack(env, me=me, status=status, reply_message_id=reply, now=now, keyring=keyring), reason)
+
+    # 3. Contract. Remember the failure; an authentic in-order message still burns its seq.
+    contract_error: str | None = None
+    try:
+        validate_payload(env.contract, env.payload)
+    except (ContractError, UnknownContractError) as e:
+        contract_error = f"contract: {e}"
+
+    mid = str(env.message_id)
+
+    def check_dedupe_and_seq() -> tuple[Receipt | None, CaseRow | None]:
+        """Steps 4-5. Returns (early answer, case). Reads only."""
+        row = conn.execute(
+            "SELECT ack_status, reply_message_id FROM inbox WHERE message_id = ?", (mid,)
+        ).fetchone()
+        if row is not None:
+            status = "rejected" if row["ack_status"] == "rejected" else "duplicate"
+            return ack(status, row["reply_message_id"], "already seen"), None
+        case = get_case(conn, env.case_id)
+        expected = case.last_in_seq + 1 if case else 1
+        if env.seq > expected:
+            return ack("out_of_order", None, f"seq {env.seq} > expected {expected}"), case
+        if env.seq < expected:
+            return ack("rejected", None, f"stale seq {env.seq} < expected {expected}"), case
+        return None, case
+
+    # 4-5. Fast path, no lock.
+    early, _ = check_dedupe_and_seq()
+    if early is not None:
+        return early
+
+    # 6. Apply in one write transaction.
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        # a. Re-check under the write lock: another connection may have won the race.
+        early, case = check_dedupe_and_seq()
+        if early is not None:
+            conn.execute("ROLLBACK")
+            return early
+
+        reply: str | None = None
+        if contract_error is not None:
+            # b. Bad contract: don't call the handler.
+            status, reason = "rejected", contract_error
+        else:
+            # c. Handler inside a savepoint so a business rejection undoes only its writes.
+            conn.execute("SAVEPOINT handler")
+            try:
+                reply = handler(conn, env, case)
+            except REJECTABLE as e:
+                conn.execute("ROLLBACK TO handler")
+                conn.execute("RELEASE handler")
+                status, reason, reply = "rejected", f"{type(e).__name__}: {e}", None
+            else:
+                conn.execute("RELEASE handler")
+                status, reason = "applied", ""
+
+        # d. Record the message for dedupe.
+        try:
+            conn.execute(
+                "INSERT INTO inbox (message_id, case_id, sender, seq, type, received_at,"
+                " ack_status, reply_message_id, reason, envelope_json)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    mid, env.case_id, env.sender.value, env.seq, env.type.value, ts(now),
+                    status, reply, reason or None, env.model_dump_json(),
+                ),
+            )
+        except sqlite3.IntegrityError:
+            # A concurrent copy got in first (shouldn't happen under BEGIN IMMEDIATE + re-check).
+            conn.execute("ROLLBACK")
+            early, _ = check_dedupe_and_seq()
+            return early if early is not None else ack("duplicate", None, "concurrent duplicate")
+
+        # e. Advance (or burn) the seq if the case exists now.
+        conn.execute(
+            "UPDATE cases SET last_in_seq = ? WHERE case_id = ?", (env.seq, env.case_id)
+        )
+
+        # f. Commit, then ack.
+        conn.execute("COMMIT")
+    except BaseException:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+
+    return ack(status, reply, reason)
 
 
 def enqueue_outbox(
@@ -184,4 +311,27 @@ def enqueue_outbox(
       lease_until/delivered_at/dead_at/last_error NULL, payload_json = json.dumps(payload).
     - The sender is implicit (this agent); the relay sets it when building the envelope.
     """
-    raise NotImplementedError
+    if not conn.in_transaction:
+        raise RuntimeError("enqueue_outbox must be called inside the caller's transaction")
+    case = get_case(conn, case_id)
+    if case is None:
+        raise LookupError(f"no case {case_id!r}")
+    contract = CONTRACT_FOR[MessageType(type)]
+    validate_payload(contract, payload)  # never queue a message the peer will reject
+
+    seq = case.next_out_seq
+    conn.execute(
+        "UPDATE cases SET next_out_seq = next_out_seq + 1 WHERE case_id = ?", (case_id,)
+    )
+    message_id = str(uuid.uuid7())
+    conn.execute(
+        "INSERT INTO outbox (message_id, case_id, seq, type, contract, payload_json,"
+        " deadline_at, traceparent, created_at, attempts, next_attempt_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)",
+        (
+            message_id, case_id, seq, MessageType(type).value, contract, json.dumps(payload),
+            ts(deadline_at) if deadline_at is not None else case.deadline_at,
+            traceparent, ts(now), ts(now),
+        ),
+    )
+    return message_id
