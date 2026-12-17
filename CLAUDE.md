@@ -22,7 +22,7 @@ Full plan: https://claude.ai/artifact/34MFF25oU7aMH3VhsHZ94J
 - Don't invent benchmark numbers. Tables are filled only from `results/runs.csv`.
 
 ## Stack
-Python 3.12, FastAPI, httpx, Pydantic v2, SQLite (WAL), PyYAML, boto3 (Bedrock Converse API), OpenTelemetry, pytest, Docker Compose. Optional: Redis Streams (experiment mode). Model: Bedrock `Qwen3 Next 80B A3B` in us-east-1 (check the exact model ID in the Bedrock console); a seeded stub model for chaos runs; Ollama as offline fallback.
+Python 3.14, FastAPI, httpx, Pydantic v2, SQLite (WAL), PyYAML, boto3 (Bedrock Converse API), OpenTelemetry, pytest, Docker Compose. Optional: Redis Streams (experiment mode). Model: Bedrock `Qwen3 Next 80B A3B` in us-east-1 (check the exact model ID in the Bedrock console); a seeded stub model for chaos runs; Ollama as offline fallback.
 
 ## Layout
 ```

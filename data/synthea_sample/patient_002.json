@@ -1,0 +1,28 @@
+{
+  "_synthetic": true,
+  "_note": "SYNTHETIC - hand-written, Synthea-style, not real patient data",
+  "id": "synthetic-pt-002",
+  "name": "Fakey McSample",
+  "birth_date": "1988-09-30",
+  "sex": "male",
+  "conditions": [
+    {"code": "S83.241A", "display": "Other tear of medial meniscus, right knee, initial encounter", "onset": "2026-09-14"}
+  ],
+  "medications": [
+    {"name": "Ibuprofen 600 mg", "start": "2026-09-14", "status": "active"}
+  ],
+  "observations": [
+    {"code": "mcmurray_test", "value": "positive right", "date": "2026-10-01"},
+    {"code": "mri_knee_result", "value": "Horizontal tear posterior horn medial meniscus", "date": "2026-10-20"}
+  ],
+  "encounters": [
+    {"date": "2026-09-14", "type": "urgent_care", "note": "Twisting injury right knee playing soccer."},
+    {"date": "2026-10-01", "type": "orthopedics", "note": "Mechanical locking symptoms. Recommends arthroscopy."}
+  ],
+  "therapy_history": [],
+  "requested_procedure": {
+    "code": "29881",
+    "display": "Knee arthroscopy with medial meniscectomy",
+    "reason": "Symptomatic meniscal tear with mechanical symptoms."
+  }
+}

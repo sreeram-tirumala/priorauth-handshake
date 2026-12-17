@@ -1,0 +1,29 @@
+{
+  "_synthetic": true,
+  "_note": "SYNTHETIC - hand-written, Synthea-style, not real patient data",
+  "id": "synthetic-pt-003",
+  "name": "Placeholder Person",
+  "birth_date": "1965-01-21",
+  "sex": "female",
+  "conditions": [
+    {"code": "E11.9", "display": "Type 2 diabetes mellitus without complications", "onset": "2019-04-10"},
+    {"code": "E66.9", "display": "Obesity, unspecified", "onset": "2018-02-01"}
+  ],
+  "medications": [
+    {"name": "Metformin 1000 mg BID", "start": "2019-04-10", "status": "active"},
+    {"name": "Glipizide 5 mg", "start": "2022-07-01", "status": "active"}
+  ],
+  "observations": [
+    {"code": "bmi", "value": 36.4, "unit": "kg/m2", "date": "2026-11-02"},
+    {"code": "hba1c", "value": 8.9, "unit": "%", "date": "2025-12-15"}
+  ],
+  "encounters": [
+    {"date": "2026-11-02", "type": "office", "note": "Glycemic control inadequate on two oral agents. Discussed GLP-1 agonist."}
+  ],
+  "therapy_history": [],
+  "requested_procedure": {
+    "code": "J3490",
+    "display": "GLP-1 receptor agonist, weekly injection",
+    "reason": "T2DM not at goal on metformin + sulfonylurea."
+  }
+}

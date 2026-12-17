@@ -1,0 +1,29 @@
+{
+  "_synthetic": true,
+  "_note": "SYNTHETIC - hand-written, Synthea-style, not real patient data",
+  "id": "synthetic-pt-004",
+  "name": "Demo Q. Patient",
+  "birth_date": "1979-11-05",
+  "sex": "male",
+  "conditions": [
+    {"code": "G47.33", "display": "Obstructive sleep apnea (suspected)", "onset": "2026-10-10"},
+    {"code": "I10", "display": "Essential hypertension", "onset": "2021-05-18"}
+  ],
+  "medications": [
+    {"name": "Lisinopril 20 mg", "start": "2021-05-18", "status": "active"}
+  ],
+  "observations": [
+    {"code": "epworth_sleepiness_scale", "value": 15, "unit": "score", "date": "2026-10-10"},
+    {"code": "stop_bang", "value": 6, "unit": "score", "date": "2026-10-10"},
+    {"code": "bmi", "value": 33.1, "unit": "kg/m2", "date": "2026-10-10"}
+  ],
+  "encounters": [
+    {"date": "2026-10-10", "type": "office", "note": "Loud snoring, witnessed apneas, daytime sleepiness. High pretest probability for OSA."}
+  ],
+  "therapy_history": [],
+  "requested_procedure": {
+    "code": "95806",
+    "display": "Home sleep apnea test",
+    "reason": "High pretest probability of moderate-to-severe OSA; no complicating comorbidities."
+  }
+}

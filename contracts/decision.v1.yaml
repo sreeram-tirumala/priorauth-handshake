@@ -1,0 +1,35 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: urn:priorauth-handshake:contract:decision.v1
+title: decision v1
+description: >
+  Payer's final outcome. APPROVED must carry an auth_number; DENIED and ESCALATED
+  must not (invariant 1: at most one authorization number per case).
+type: object
+additionalProperties: false
+required: [outcome, rationale, decided_at, policy_refs]
+properties:
+  outcome:
+    type: string
+    enum: [APPROVED, DENIED, ESCALATED]
+  auth_number:
+    type: string
+    pattern: "^AUTH-[A-Z0-9]{6,20}$"
+  rationale:
+    type: string
+    minLength: 1
+    maxLength: 4000
+  decided_at:
+    type: string
+    format: date-time
+  policy_refs:
+    type: array
+    maxItems: 20
+    items: {type: string, minLength: 1, maxLength: 128}
+if:
+  properties:
+    outcome: {const: APPROVED}
+then:
+  required: [auth_number]
+else:
+  not:
+    required: [auth_number]

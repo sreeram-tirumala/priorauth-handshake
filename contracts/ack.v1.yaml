@@ -1,0 +1,21 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: urn:priorauth-handshake:contract:ack.v1
+title: ack v1
+description: >
+  Receiver's acknowledgement of one message. `duplicate` means the message_id was
+  already processed and the stored reply is being returned; nothing changed.
+type: object
+additionalProperties: false
+required: [acked_message_id, status]
+properties:
+  acked_message_id:
+    type: string
+    format: uuid
+    pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+  status:
+    type: string
+    enum: [applied, duplicate, out_of_order, rejected]
+  reply_message_id:
+    type: string
+    format: uuid
+    pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"

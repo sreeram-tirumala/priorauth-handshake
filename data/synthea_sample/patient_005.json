@@ -1,0 +1,28 @@
+{
+  "_synthetic": true,
+  "_note": "SYNTHETIC - hand-written, Synthea-style, not real patient data",
+  "id": "synthetic-pt-005",
+  "name": "Sample N. Example",
+  "birth_date": "1992-07-19",
+  "sex": "female",
+  "conditions": [
+    {"code": "G71.00", "display": "Muscular dystrophy, unspecified", "onset": "2010-03-01"}
+  ],
+  "medications": [
+    {"name": "Prednisone 10 mg", "start": "2015-01-01", "status": "active"}
+  ],
+  "observations": [
+    {"code": "six_minute_walk", "value": 310, "unit": "m", "date": "2026-09-30"}
+  ],
+  "encounters": [
+    {"date": "2026-09-30", "type": "neurology", "note": "Patient asks about investigational gene therapy seen online."}
+  ],
+  "therapy_history": [
+    {"type": "physical_therapy", "start": "2024-01-01", "end": null, "sessions": 80}
+  ],
+  "requested_procedure": {
+    "code": "0000T",
+    "display": "Investigational gene therapy (not FDA approved for this indication)",
+    "reason": "Patient request; outside approved labeling."
+  }
+}

@@ -1,0 +1,45 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: urn:priorauth-handshake:contract:submit_request.v1
+title: submit_request v1
+description: Provider asks the payer to authorize a procedure for a (synthetic) patient.
+type: object
+additionalProperties: false
+required: [patient_ref, procedure_code, diagnosis_codes, clinical_summary, urgency]
+properties:
+  patient_ref:
+    description: Synthetic patient id from data/synthea_sample. Never a real identifier.
+    type: string
+    pattern: "^synthetic-[a-z0-9-]+$"
+  procedure_code:
+    description: CPT-like 5-character procedure code.
+    type: string
+    pattern: "^[0-9A-Z]{5}$"
+  diagnosis_codes:
+    description: ICD-10-like diagnosis codes supporting the request.
+    type: array
+    minItems: 1
+    maxItems: 12
+    uniqueItems: true
+    items:
+      type: string
+      pattern: "^[A-Z][0-9][0-9A-Z](\\.[0-9A-Z]{1,4})?$"
+  clinical_summary:
+    type: string
+    minLength: 1
+    maxLength: 4000
+  urgency:
+    type: string
+    enum: [standard, expedited]
+  attachments:
+    type: array
+    maxItems: 20
+    items:
+      $ref: "#/$defs/attachment"
+$defs:
+  attachment:
+    type: object
+    additionalProperties: false
+    required: [kind, ref]
+    properties:
+      kind: {type: string, enum: [note, lab, imaging, therapy_log, other]}
+      ref: {type: string, minLength: 1, maxLength: 256}

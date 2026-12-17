@@ -1,0 +1,33 @@
+{
+  "_synthetic": true,
+  "_note": "SYNTHETIC - hand-written, Synthea-style, not real patient data",
+  "id": "synthetic-pt-001",
+  "name": "Testa Ample",
+  "birth_date": "1974-03-12",
+  "sex": "female",
+  "conditions": [
+    {"code": "M54.16", "display": "Radiculopathy, lumbar region", "onset": "2026-06-02"},
+    {"code": "M51.26", "display": "Other intervertebral disc displacement, lumbar region", "onset": "2026-06-02"}
+  ],
+  "medications": [
+    {"name": "Naproxen 500 mg", "start": "2026-06-02", "status": "active"},
+    {"name": "Gabapentin 300 mg", "start": "2026-08-15", "status": "active"}
+  ],
+  "observations": [
+    {"code": "pain_score", "value": 7, "unit": "/10", "date": "2026-11-20"},
+    {"code": "straight_leg_raise", "value": "positive left", "date": "2026-11-20"}
+  ],
+  "encounters": [
+    {"date": "2026-06-02", "type": "office", "note": "Low back pain radiating to left leg, 2 weeks."},
+    {"date": "2026-08-15", "type": "office", "note": "No improvement after 10 weeks NSAIDs and home exercise. New left foot weakness."},
+    {"date": "2026-11-20", "type": "office", "note": "Persistent radicular pain and weakness after 6 weeks of physical therapy."}
+  ],
+  "therapy_history": [
+    {"type": "physical_therapy", "start": "2026-09-01", "end": "2026-10-13", "sessions": 12}
+  ],
+  "requested_procedure": {
+    "code": "72148",
+    "display": "MRI lumbar spine without contrast",
+    "reason": "Radiculopathy with motor deficit after >6 weeks conservative therapy."
+  }
+}

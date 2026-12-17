@@ -1,0 +1,30 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: urn:priorauth-handshake:contract:pend_request.v1
+title: pend_request v1
+description: Payer pauses review and asks the provider for specific additional information.
+type: object
+additionalProperties: false
+required: [pend_id, reason, requested_items, respond_by]
+properties:
+  pend_id:
+    type: string
+    minLength: 1
+    maxLength: 64
+  reason:
+    type: string
+    minLength: 1
+    maxLength: 2000
+  requested_items:
+    type: array
+    minItems: 1
+    maxItems: 10
+    items:
+      type: object
+      additionalProperties: false
+      required: [item_id, description]
+      properties:
+        item_id: {type: string, minLength: 1, maxLength: 64}
+        description: {type: string, minLength: 1, maxLength: 1000}
+  respond_by:
+    type: string
+    format: date-time

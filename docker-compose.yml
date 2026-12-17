@@ -1,0 +1,53 @@
+# Provider and payer never talk directly: every message goes through the proxy,
+# which is where the chaos harness will inject drops, duplicates, delays and reorders.
+
+x-app: &app
+  build: .
+  env_file:
+    - path: .env
+      required: false
+  environment: &app-env
+    PROVIDER_URL: http://provider:8001
+    PAYER_URL: http://payer:8002
+    PROXY_URL: http://proxy:8000
+    LLM_BACKEND: ${LLM_BACKEND:-stub}
+    MODE: ${MODE:-protocol}
+
+services:
+  proxy:
+    <<: *app
+    command: ["uvicorn", "chaos.proxy:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports: ["8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  provider:
+    <<: *app
+    command: ["uvicorn", "agents.provider.app:app", "--host", "0.0.0.0", "--port", "8001"]
+    ports: ["8001:8001"]
+    environment:
+      <<: *app-env
+      PEER_URL: http://proxy:8000/payer
+    depends_on: [proxy]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  payer:
+    <<: *app
+    command: ["uvicorn", "agents.payer.app:app", "--host", "0.0.0.0", "--port", "8002"]
+    ports: ["8002:8002"]
+    environment:
+      <<: *app-env
+      PEER_URL: http://proxy:8000/provider
+    depends_on: [proxy]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
