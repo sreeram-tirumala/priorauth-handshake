@@ -509,3 +509,15 @@ def test_enqueue_is_atomic_with_state_change(provider):
     assert count(provider, "outbox") == 0
     assert get_case(provider, "c1").state == State.SUBMITTED
     assert get_case(provider, "c1").next_out_seq == 1
+
+
+def test_handler_keyerror_is_a_bug_not_a_rejection(conn):
+    """KeyError is a LookupError but means a handler bug: 500 + retry, not a burned seq."""
+    def buggy(c, env, case):
+        return {}["typo"]
+
+    env = envelope("submit_request", 1)
+    with pytest.raises(KeyError):
+        recv(conn, env, handler=buggy)
+    assert not conn.in_transaction and count(conn, "inbox") == 0
+    assert recv(conn, env).status == "applied"

@@ -24,6 +24,10 @@ Agreed protocol decisions (see the Phase 1 plan):
 - Burned seq: an authentic, in-order message that fails its contract or whose
   handler rejects it is recorded in inbox as 'rejected' and still advances
   last_in_seq (if the case row exists), so later messages aren't stuck.
+- Known limit: a rejected FIRST message for a new case burns nothing (there is no
+  case row to advance), so a later seq 2 for that case is out_of_order forever.
+  That's acceptable because only submit_request (seq 1) can create a case; the
+  sender treats a rejected submit as final for that case_id.
 
 Helpers you should use (already written): protocol.signing.verify / sign,
 protocol.contracts.validate_payload, protocol.cases.get_case,
@@ -63,7 +67,12 @@ class HandlerRejected(Exception):
 # as rejected and burn the seq. Anything else (e.g. sqlite3.OperationalError) is
 # treated as transient: roll back everything and let it propagate (HTTP 500), so
 # the sender retries.
+# LookupError / ValueError are here because protocol.cases raises them for business
+# rules (no such case; auth number already set). KeyError / IndexError are also
+# LookupErrors but almost always mean a bug in the handler, so receive() re-raises
+# them (HTTP 500, sender retries, bug is visible) instead of burning the seq.
 REJECTABLE: tuple[type[BaseException], ...] = (HandlerRejected, InvalidTransition, LookupError, ValueError)
+HANDLER_BUGS: tuple[type[BaseException], ...] = (KeyError, IndexError)
 
 # handler(conn, env, case_or_None) -> reply_message_id or None.
 # Runs inside receive's transaction (inside a SAVEPOINT). It may call
@@ -246,6 +255,8 @@ def receive(
             conn.execute("SAVEPOINT handler")
             try:
                 reply = handler(conn, env, case)
+            except HANDLER_BUGS:
+                raise  # outer handler rolls back the whole transaction
             except REJECTABLE as e:
                 conn.execute("ROLLBACK TO handler")
                 conn.execute("RELEASE handler")

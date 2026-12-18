@@ -484,3 +484,60 @@ def test_deadline_passes_between_claim_and_deliver(conn, peer):
     assert peer.requests == []
     record_outcome(conn, r, d, now=T0 + 11 * S, rng=random.Random(0))
     assert row(conn, mid)["dead_at"] == ts(T0 + 11 * S)
+
+
+# ---------------------------------------------------------------- run_once with a real clock
+
+
+class FakeClock:
+    def __init__(self, start: datetime, step: timedelta) -> None:
+        self.t, self.step = start, step
+
+    def __call__(self) -> datetime:
+        now, self.t = self.t, self.t + self.step
+        return now
+
+
+def test_run_once_does_not_send_past_its_lease(conn, peer):
+    """Each clock read advances 6s. A 30s lease covers only a few rows; the rest are
+    released, not sent on an expired lease."""
+    for cid in ("c1", "c2", "c3"):
+        enqueue(conn, cid)
+    clock = FakeClock(T0, 6 * S)
+    with peer.client() as client:
+        claimed = run_once(conn, client, peer_url=PEER_URL, keyring=KEYRING, me=Party.PROVIDER,
+                           now=T0, rng=random.Random(0), lease_s=LEASE, clock=clock)
+    assert claimed == 3
+    sent = len(peer.requests)
+    assert 0 < sent < 3
+    assert count(conn, "outbox", "delivered_at IS NOT NULL") == sent
+    # Unsent rows are free again, not stuck behind a dead lease.
+    assert count(conn, "outbox", "delivered_at IS NULL AND lease_until IS NULL") == 3 - sent
+
+
+def test_run_once_records_with_fresh_time(conn, peer):
+    (mid,) = enqueue(conn)
+    clock = FakeClock(T0, 2 * S)
+    with peer.client() as client:
+        run_once(conn, client, peer_url=PEER_URL, keyring=KEYRING, me=Party.PROVIDER,
+                 now=T0, rng=random.Random(0), lease_s=LEASE, clock=clock)
+    # reads: claim T0, deliver T0+2s, record T0+4s
+    assert peer.envelopes()[0].sent_at == T0 + 2 * S
+    assert row(conn, mid)["delivered_at"] == ts(T0 + 4 * S)
+
+
+def test_run_once_bad_row_does_not_stall_batch(conn, peer, monkeypatch):
+    import protocol.relay as relay
+
+    bad, good = enqueue(conn, "c1")[0], enqueue(conn, "c2")[0]
+    real = relay.deliver
+
+    def flaky(r, **kw):
+        if r.message_id == bad:
+            raise RuntimeError("corrupt row")
+        return real(r, **kw)
+
+    monkeypatch.setattr(relay, "deliver", flaky)
+    assert do_run(conn, peer, T0) == 2
+    assert row(conn, bad)["dead_at"] is not None and "corrupt row" in row(conn, bad)["last_error"]
+    assert row(conn, good)["delivered_at"] is not None
