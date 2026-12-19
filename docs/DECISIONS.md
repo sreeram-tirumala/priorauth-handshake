@@ -63,3 +63,11 @@ Each entry: phase, choice, why, how to undo. Entries marked **LOOK** are ones th
 - CLAUDE.md says every pend gets exactly one answer applied. A case escalated at its deadline may have a pend
   that was never answered. Two applied answers is always a violation, escalated or not (tested).
 - Undo: tighten `inv5_one_answer_per_pend` in chaos/invariants.py.
+
+## D11 (2) Bug found by chaos: relay lease longer than the deadline allows **LOOK**
+- Seed: protocol, drop_dup_crashes, 100 cases, seed 1, at commit 95f5fd5
+  (results/failing_seeds/protocol_drop_dup_crashes_seed1_n100_at_95f5fd5.json). Invariant 2.
+- Cause: a crashed relay's rows stay leased for 30 s; two crashes outlasted the 45 s case deadline.
+- Fix: the agents pass lease 8 s and batch 4 to `run_once` (existing parameters). relay.py is unchanged; its
+  30 s default is now unused by the agents. Regression test in tests/test_agents.py, failing before the fix.
+- Undo: set RELAY_LEASE_S=30 RELAY_BATCH=10.

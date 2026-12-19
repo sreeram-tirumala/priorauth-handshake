@@ -39,7 +39,7 @@ from protocol.cases import CaseRow, audit_log, get_case, state_hash
 from protocol.db import connect, init_db, transaction, ts
 from protocol.envelope import Envelope, MessageType, Party
 from protocol.inbox_outbox import Receipt, enqueue_outbox, receive
-from protocol.relay import run_once
+from protocol.relay import HTTP_TIMEOUT_S, run_once
 from protocol.signing import Keyring
 
 log = logging.getLogger(__name__)
@@ -63,8 +63,14 @@ class Settings:
     relay_threads: int = 4
     worker_threads: int = 4
     mode: str = "protocol"
+    # A relay that crashes leaves its claimed rows untouchable until the lease runs out, so the lease
+    # (and the batch it strands) must be small compared with the case deadline.
+    relay_lease_s: float = 8.0
+    relay_batch: int = 4
 
     def __post_init__(self) -> None:
+        if self.relay_lease_s <= HTTP_TIMEOUT_S:
+            raise ValueError(f"relay_lease_s must exceed the {HTTP_TIMEOUT_S}s HTTP timeout, or nothing is sent")
         if self.mode not in MODES:
             raise ValueError(f"unsupported mode {self.mode!r}; expected one of {', '.join(MODES)}")
 
@@ -83,6 +89,8 @@ class Settings:
             relay_threads=int(e.get("RELAY_THREADS") or 4),
             worker_threads=int(e.get("WORKER_THREADS") or 4),
             mode=e.get("MODE") or "protocol",
+            relay_lease_s=float(e.get("RELAY_LEASE_S") or 8),
+            relay_batch=int(e.get("RELAY_BATCH") or 4),
         )
 
 
@@ -257,6 +265,8 @@ class Agent(ABC):
             me=self.role,
             now=self.clock(),
             rng=rng,
+            limit=self.settings.relay_batch,
+            lease_s=self.settings.relay_lease_s,
             clock=self.clock,
         )
 

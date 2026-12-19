@@ -157,3 +157,32 @@ def test_submit_arriving_after_the_deadline_is_escalated_at_once(pair):
     assert pair.payer.receive(body(env)).status == "applied"
     pair.payer.work_once()
     assert pair.case("payer").state.value == "ESCALATED"
+
+
+class Killed(BaseException):
+    """Stands in for kill -9: not an Exception, so nothing in the relay handles it."""
+
+
+def test_two_relay_crashes_do_not_strand_a_message_past_its_deadline(tmp_path, monkeypatch):
+    """Found by chaos run drop_dup_crashes seed 1: a crashed relay leaves its rows leased, and with a
+    30 s lease two crashes in a row outlasted a 45 s case deadline, so the submit was never sent."""
+    pair = Pair(tmp_path, ttl=45)
+    pair.provider.submit("case-1", "synthetic-pt-001")
+    real_send = pair.provider.client.send
+    crashes = []
+
+    def die_twice(*args, **kwargs):
+        if len(crashes) < 2:
+            crashes.append(pair.now)
+            raise Killed
+        return real_send(*args, **kwargs)
+
+    monkeypatch.setattr(pair.provider.client, "send", die_twice)
+    for _ in range(44):
+        try:
+            pair.provider.relay_once(pair.rng)
+        except Killed:
+            pass
+        pair.now += timedelta(seconds=1)
+    assert len(crashes) == 2
+    assert pair.case("payer") is not None, "the submit expired without ever being delivered"
