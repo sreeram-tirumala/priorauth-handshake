@@ -100,10 +100,12 @@ def test_a_pending_entry_is_processed_after_a_restart(make, monkeypatch, mode):
     assert pair.case("payer") is not None and pending(pair.payer) == 0
 
 
-def test_dual_write_keeps_dedupe_and_the_decision_log(make, monkeypatch, tmp_path):
+@pytest.mark.parametrize("mode", REDIS)
+def test_redis_modes_keep_dedupe_and_the_decision_log(make, monkeypatch, tmp_path, mode):
     monkeypatch.setenv("MODEL_CALL_LOG", str(tmp_path / "calls.log"))
-    pair, _ = make("redis-dual-write")
+    pair, _ = make(mode)
     pair.provider.submit("case-1", PATIENT)
+    pair.provider.relay_once(pair.rng)  # publishes in outbox mode; nothing to do in dual-write
     pair.payer.consume_once()
     die_at(monkeypatch, "payer.after_decision")
     with pytest.raises(Died):

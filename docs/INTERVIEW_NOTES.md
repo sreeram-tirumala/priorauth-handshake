@@ -41,3 +41,11 @@
 - "Why not a shared broker or exactly-once transport?" Two companies will not share a broker, and no
   transport gives exactly-once across them; at-least-once plus an idempotent receiver gives exactly-once
   effects.
+
+## Phase 3b
+- "Why is Redis Streams alone only at-least-once?" XACK comes after processing and XADD has no idempotency
+  key. Exactly-once effects come from the SQLite inbox.
+- "How does the redis-outbox sender know the peer applied it?" It doesn't. It knows Redis accepted it, so
+  delivery rests on Redis keeping the data, and Redis was never crashed.
+- "Dual-write only failed 16 of 500?" The status query after the deadline repairs most losses; only a lost
+  submit leaves the two sides disagreeing. The table understates the problem.

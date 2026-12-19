@@ -130,3 +130,16 @@ Each entry: phase, choice, why, how to undo. Entries marked **LOOK** are ones th
 - The build also differs from that plan: no periodic hash comparison (status query after the deadline only,
   D5), and out-of-order messages are not held, the sender retries.
 - Undo: edit the table in README.md.
+
+## D20 (3b) Redis experiment scope
+- One difference between the modes, the sender. Both keep inbox dedupe, seq checks, the decision log and the
+  status query after the deadline, so dual-write is not a straw man. That status query hides some losses:
+  only a lost submit leaves the two sides disagreeing.
+- Crash profile only; the proxy's network faults cannot reach the stream. Redis is never crashed.
+- Each run uses its own stream names and deletes them afterwards, also on failure. Elsewhere streams are not
+  trimmed.
+- redis-outbox made more repeated model calls than protocol at the same seed (992 against 949 calls for 900
+  steps, identical crash points). Both had 17 after_llm crashes; 44 steps versus 66 were asked more than once.
+  Likely cause, not proven: calls in flight, nothing stored yet, when a kill hit for another case. A stored
+  proposal is not asked again (tested).
+- Undo: delete agents/redis_transport.py and the two mode names.

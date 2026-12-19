@@ -69,6 +69,16 @@ Model calls counts every call made, including repeats after a crash. Decision ti
 | a84f125 | 2 | 0 | 0 | 113 |
 | a84f125 | 3 | 0 | 0 | 100 |
 
+## Redis experiment (crash profile)
+
+Commit `8d68670`, 500 cases per mode, seed 1. Same business logic; messages go over Redis Streams in the two redis modes. Redis itself is never crashed.
+
+| mode | cases violating | approved | denied | escalated | unexpected | unfinished | restarts | network faults | model calls | run s |
+|---|---|---|---|---|---|---|---|---|---|---|
+| protocol | 0 | 300 | 100 | 100 | 0 | 0 | 107 | 0 | 949 | 70.1 |
+| redis-dual-write | 16 | 286 | 98 | 116 | 16 | 0 | 101 | n/a | 909 | 133.8 |
+| redis-outbox | 0 | 300 | 100 | 100 | 0 | 0 | 106 | n/a | 992 | 42.8 |
+
 ## Known limits
 
 - The retry backoff cap (30 s) is not configurable from the agents, so a message that fails repeatedly can miss the payer's cutoff and the case is escalated (docs/DECISIONS.md D12).

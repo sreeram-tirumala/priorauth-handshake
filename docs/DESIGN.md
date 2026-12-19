@@ -48,7 +48,17 @@ backoff < deadline." The agents use an 8 s lease, batches of 4 and a 5 s HTTP ti
 cannot be set from outside `relay.py` (DECISIONS D12), so the second inequality is not guaranteed.
 
 ## Modes
-`protocol` and `naive`. The `redis-dual-write` and `redis-outbox` experiments are **not built**.
+`protocol`, `naive`, and two experiments that carry the same signed envelopes over Redis Streams
+(`agents/redis_transport.py`), differing only in the sender:
+- `redis-dual-write`: commit SQLite, then `XADD` from memory. Dedupe and the decision log stay on.
+- `redis-outbox`: the outbox relay `XADD`s each row. `delivered_at` here means "accepted by Redis".
+
+Redis Streams alone is at-least-once: `XACK` is a separate step after processing and `XADD` has no
+idempotency key, so a crash or a retry delivers a message again. Exactly-once effects come from the SQLite
+inbox, not from Redis.
+
+Crash points have the same names in every mode, so one seed kills at the same places. Their meaning differs
+slightly: `after_send` is "the peer answered" over HTTP and "Redis accepted it" over streams.
 
 ## Testing
 `chaos/proxy.py` injects network faults, `chaos/faults.py` kills agents at named points,
@@ -77,4 +87,7 @@ request's path across processes). `traceparent` rides in the signed envelope; a 
 in the inbox row. Spans never carry payload text. Naive mode is not joined across steps.
 
 ## Known gaps
-D12 (backoff cap), D16 and D17 (review prompt), unauthenticated read endpoints, deploy untested.
+D12 (backoff cap), D16 and D17 (review prompt), unauthenticated read endpoints, deploy untested. Redis was
+never crashed, so nothing shows what happens if it loses data; streams are not trimmed. A stream entry that
+stays out of order or keeps failing is re-read forever (no delivery cap or dead letter), and dual-write drops
+a message after 3 failed `XADD`s without logging it.

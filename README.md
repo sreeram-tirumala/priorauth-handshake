@@ -33,6 +33,9 @@ curl localhost:8001/cases/c1; curl localhost:8002/cases/c1
 docker compose down -v
 ```
 
+The Redis experiment needs the extra service:
+`MODE=redis-outbox REDIS_URL=redis://redis:6379 docker compose --profile redis up --build -d --wait`.
+
 A 2-minute walkthrough is in [docs/DEMO.md](docs/DEMO.md). Design detail is in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Architecture
@@ -67,7 +70,7 @@ Terms used here, in one sentence each:
 | Decision | Chosen | Rejected, and why |
 |---|---|---|
 | Delivery guarantee | At-least-once + idempotent receiver | "Exactly-once transport" does not exist across a network you do not control |
-| Transport | Direct signed HTTP between the organizations (a proxy sits between them only to inject faults) | A shared Kafka or Redis broker: two companies will not share one |
+| Transport | Direct signed HTTP between the organizations (a proxy sits between them only to inject faults; Redis Streams is an experiment mode, not the design) | A shared Kafka or Redis broker: two companies will not share one |
 | State storage | One SQLite file per agent, outbox in the same transaction | Dual writes (database, then send): a crash between them loses or duplicates the message |
 | LLM nondeterminism | Record the proposal, replay it on recovery | Re-asking the model: a different answer after a crash can fork the two sides |
 | Message trust | HMAC with a key per partner | mTLS and asymmetric signatures (JWS): right for production, too much for this build |
@@ -151,6 +154,16 @@ Model calls counts every call made, including repeats after a crash. Decision ti
 | a84f125 | 2 | 0 | 0 | 113 |
 | a84f125 | 3 | 0 | 0 | 100 |
 
+### Redis experiment (crash profile)
+
+Commit `8d68670`, 500 cases per mode, seed 1. Same business logic; messages go over Redis Streams in the two redis modes. Redis itself is never crashed.
+
+| mode | cases violating | approved | denied | escalated | unexpected | unfinished | restarts | network faults | model calls | run s |
+|---|---|---|---|---|---|---|---|---|---|---|
+| protocol | 0 | 300 | 100 | 100 | 0 | 0 | 107 | 0 | 949 | 70.1 |
+| redis-dual-write | 16 | 286 | 98 | 116 | 16 | 0 | 101 | n/a | 909 | 133.8 |
+| redis-outbox | 0 | 300 | 100 | 100 | 0 | 0 | 106 | n/a | 992 | 42.8 |
+
 ### Known limits
 
 - The retry backoff cap (30 s) is not configurable from the agents, so a message that fails repeatedly can miss the payer's cutoff and the case is escalated (docs/DECISIONS.md D12).
@@ -178,7 +191,7 @@ another ([D17](docs/DECISIONS.md), still open). Escalating is the safe direction
 - The read endpoints have no authentication.
 - The model is told which attachment kinds exist but never reads their contents.
 - Tested on one laptop. The EC2 scripts in [docs/DEPLOY.md](docs/DEPLOY.md) have never been run against AWS.
-- The Redis Streams comparison modes are not built.
+- The Redis Streams modes were tested with agent crashes only: no network faults, and Redis itself never died.
 
 ## What I would do next
 
