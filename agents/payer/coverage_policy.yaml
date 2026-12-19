@@ -1,0 +1,33 @@
+# SYNTHETIC coverage rules for the demo. Not real medical policy.
+procedures:
+  "72148":
+    policy_ref: IMG-LS-01
+    title: MRI lumbar spine
+    covered_dx: [M54, M51]
+    required:
+      - item_id: conservative_therapy
+        description: At least 6 weeks of conservative therapy (dates and session count).
+        attachment_kind: therapy_log
+  "29881":
+    policy_ref: ORTH-KN-02
+    title: Knee arthroscopy
+    covered_dx: [S83, M23]
+    required:
+      - item_id: pt_history
+        description: Physical therapy history for this knee in the last 6 months.
+  "J3490":
+    policy_ref: RX-GLP-01
+    title: GLP-1 receptor agonist
+    covered_dx: [E11]
+    required:
+      - item_id: recent_hba1c
+        description: Most recent HbA1c value and date.
+  "95806":
+    policy_ref: SLP-HS-01
+    title: Home sleep apnea test
+    covered_dx: [G47, R06]
+    required: []
+  "0000T":
+    policy_ref: EXP-00
+    title: Investigational therapy
+    excluded: true

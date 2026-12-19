@@ -92,11 +92,8 @@ def test_get_llm_factory(monkeypatch):
     monkeypatch.setenv("LLM_SEED", "42")
     llm = get_llm()
     assert isinstance(llm, StubLLM) and llm.seed == 42
+    monkeypatch.setenv("BEDROCK_MODEL_ID", "qwen.qwen3-next-80b-a3b")
+    monkeypatch.setenv("AWS_REGION", "us-east-2")
     assert isinstance(get_llm("bedrock"), BedrockLLM)
     with pytest.raises(ValueError):
         get_llm("gpt")
-
-
-def test_bedrock_not_implemented_yet():
-    with pytest.raises(NotImplementedError, match="Phase 1"):
-        BedrockLLM(model_id="x").propose(**ARGS)

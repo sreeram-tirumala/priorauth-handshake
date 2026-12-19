@@ -1,5 +1,7 @@
 # Provider and payer never talk directly: every message goes through the proxy,
 # which is where the chaos harness will inject drops, duplicates, delays and reorders.
+# PROVIDER_PARTNER_KEY and PAYER_PARTNER_KEY must be set in .env (see .env.example);
+# the agents refuse to start without them.
 
 x-app: &app
   build: .
@@ -12,6 +14,8 @@ x-app: &app
     PROXY_URL: http://proxy:8000
     LLM_BACKEND: ${LLM_BACKEND:-stub}
     MODE: ${MODE:-protocol}
+    PROVIDER_PARTNER_KEY: ${PROVIDER_PARTNER_KEY:-}
+    PAYER_PARTNER_KEY: ${PAYER_PARTNER_KEY:-}
 
 services:
   proxy:
@@ -26,11 +30,13 @@ services:
 
   provider:
     <<: *app
-    command: ["uvicorn", "agents.provider.app:app", "--host", "0.0.0.0", "--port", "8001"]
+    command: ["uvicorn", "agents.provider.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8001"]
+    volumes: ["provider-db:/data"]
     ports: ["8001:8001"]
     environment:
       <<: *app-env
       PEER_URL: http://proxy:8000/payer
+      DB_PATH: /data/provider.db
     depends_on: [proxy]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
@@ -40,14 +46,20 @@ services:
 
   payer:
     <<: *app
-    command: ["uvicorn", "agents.payer.app:app", "--host", "0.0.0.0", "--port", "8002"]
+    command: ["uvicorn", "agents.payer.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8002"]
+    volumes: ["payer-db:/data"]
     ports: ["8002:8002"]
     environment:
       <<: *app-env
       PEER_URL: http://proxy:8000/provider
+      DB_PATH: /data/payer.db
     depends_on: [proxy]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health')"]
       interval: 5s
       timeout: 3s
       retries: 10
+
+volumes:
+  provider-db:
+  payer-db:
