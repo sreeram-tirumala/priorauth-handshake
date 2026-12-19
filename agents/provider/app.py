@@ -40,7 +40,7 @@ class ProviderAgent(Agent):
 
     def __init__(self, *args, reconcile: bool = True, **kwargs):
         super().__init__(*args, **kwargs)
-        self.reconcile_enabled = reconcile
+        self.reconcile_enabled = reconcile and not self.naive
         self._next_reconcile: dict[str, float] = {}
 
     # ----------------------------------------------------------------- submit
@@ -49,8 +49,7 @@ class ProviderAgent(Agent):
         """Open a case and queue the submit_request. Calling it again for the same case is a no-op."""
         chart = chart_reader.load_chart(patient_id)
         payload = chart_reader.submission(chart)
-        conn = self.conn
-        with transaction(conn):
+        with self.unit_of_work(case_id) as conn:
             if existing := get_case(conn, case_id):
                 return existing
             now = self.clock()
@@ -115,7 +114,7 @@ class ProviderAgent(Agent):
         proposal = self.propose_once(
             case_id, step, system=SYSTEM_PROMPT, prompt=build_prompt(chart, items), schema=AnswerProposal
         )
-        with transaction(self.conn):
+        with self.unit_of_work(case_id):
             current = get_case(self.conn, case_id)
             if current.state != State.PENDED or current.context["open_pend"]["pend_id"] != pend_id:
                 return

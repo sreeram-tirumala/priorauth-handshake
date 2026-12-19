@@ -22,7 +22,7 @@ from agents.payer.reviewer import (
 )
 from llm.base import LLM, get_llm
 from protocol.cases import CaseRow, apply_transition, create_case, get_case
-from protocol.db import parse_ts, transaction, ts
+from protocol.db import parse_ts, ts
 from protocol.envelope import Envelope, MessageType, Party
 from protocol.inbox_outbox import HandlerRejected
 from protocol.reconcile import sign_status
@@ -88,8 +88,7 @@ class PayerAgent(Agent):
         return [r["case_id"] for r in rows]
 
     def process_case(self, case_id: str) -> None:
-        conn = self.conn
-        with transaction(conn):
+        with self.unit_of_work(case_id) as conn:
             case = get_case(conn, case_id)
             if case is None or is_terminal(case.state):
                 return
@@ -107,7 +106,7 @@ class PayerAgent(Agent):
             case_id, step, system=SYSTEM_PROMPT, prompt=build_prompt(case.context), schema=ReviewProposal
         )
 
-        with transaction(conn):
+        with self.unit_of_work(case_id) as conn:
             case = get_case(conn, case_id)  # re-read under the write lock
             if case.state != State.UNDER_REVIEW:
                 return

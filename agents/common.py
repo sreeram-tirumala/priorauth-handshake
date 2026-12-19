@@ -13,15 +13,16 @@ Shape of each agent:
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
 import random
 import threading
 import uuid
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -31,6 +32,8 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
+from agents import naive
+from chaos import faults
 from llm.base import LLM
 from protocol.cases import CaseRow, audit_log, get_case, state_hash
 from protocol.db import connect, init_db, transaction, ts
@@ -42,6 +45,7 @@ from protocol.signing import Keyring
 log = logging.getLogger(__name__)
 
 IDLE_SLEEP_S = 0.05
+MODES = ("protocol", "naive")
 
 
 def utcnow() -> datetime:
@@ -58,6 +62,11 @@ class Settings:
     decision_grace_s: float = 600.0  # a decision may still be delivered this long after it
     relay_threads: int = 4
     worker_threads: int = 4
+    mode: str = "protocol"
+
+    def __post_init__(self) -> None:
+        if self.mode not in MODES:
+            raise ValueError(f"unsupported mode {self.mode!r}; expected one of {', '.join(MODES)}")
 
     @classmethod
     def from_env(cls, role: Party, env: dict[str, str] | None = None) -> Settings:
@@ -73,7 +82,21 @@ class Settings:
             decision_grace_s=float(e.get("DECISION_GRACE_S") or 600),
             relay_threads=int(e.get("RELAY_THREADS") or 4),
             worker_threads=int(e.get("WORKER_THREADS") or 4),
+            mode=e.get("MODE") or "protocol",
         )
+
+
+class _Client(httpx.Client):
+    """httpx.Client with the "peer answered, outcome not yet recorded" crash point."""
+
+    def __init__(self, role: Party, **kwargs):
+        super().__init__(**kwargs)
+        self.role = role
+
+    def post(self, url, **kwargs):
+        response = super().post(url, **kwargs)
+        faults.crash(f"{self.role.value}.after_send", json.loads(kwargs["content"])["case_id"])
+        return response
 
 
 class Agent(ABC):
@@ -90,7 +113,8 @@ class Agent(ABC):
         self.settings = settings
         self.llm = llm
         self.clock = clock
-        self.client = client or httpx.Client(timeout=5.0)
+        self.client = client or _Client(self.role, timeout=5.0)
+        self.naive = settings.mode == "naive"
         self._local = threading.local()
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
@@ -120,9 +144,34 @@ class Agent(ABC):
     # -------------------------------------------------------------- receive
 
     def receive(self, body: bytes) -> Receipt:
-        return receive(
-            self.conn, body, me=self.role, keyring=self.settings.keyring, now=self.clock(), handler=self.handle
+        def handler(conn, env: Envelope, case: CaseRow | None) -> str | None:
+            reply = self.handle(conn, env, case)
+            faults.crash(f"{self.role.value}.before_commit", env.case_id)
+            return reply
+
+        fn = naive.receive if self.naive else receive
+        receipt = fn(
+            self.conn, body, me=self.role, keyring=self.settings.keyring, now=self.clock(), handler=handler
         )
+        if receipt.status == "applied":
+            faults.crash(f"{self.role.value}.after_commit_receive", receipt.ack.case_id)
+        return receipt
+
+    @contextmanager
+    def unit_of_work(self, case_id: str) -> Iterator[Any]:
+        """One transaction. In naive mode, messages built inside it are sent after the commit."""
+        self._local.outgoing = []
+        self._local.queued = False
+        with transaction(self.conn):
+            yield self.conn
+        outgoing, self._local.outgoing = self._local.outgoing, []
+        if self._local.queued:
+            faults.crash(f"{self.role.value}.after_commit_work", case_id)
+        for row in outgoing:
+            naive.send_now(
+                row, client=self.client, peer_url=self.settings.peer_url,
+                keyring=self.settings.keyring, me=self.role, clock=self.clock,
+            )
 
     def send(
         self,
@@ -133,7 +182,12 @@ class Agent(ABC):
         *,
         deadline_at: datetime | None = None,
     ) -> str:
-        """Queue a message in the caller's transaction (transactional outbox)."""
+        """Queue a message inside `unit_of_work` (transactional outbox; naive: send after commit)."""
+        self._local.queued = True
+        if self.naive:
+            row = naive.build_message(conn, case_id=case_id, type=type, payload=payload, deadline_at=deadline_at)
+            self._local.outgoing.append(row)
+            return row.message_id
         return enqueue_outbox(
             conn, case_id=case_id, type=type, payload=payload, now=self.clock(), deadline_at=deadline_at
         )
@@ -148,10 +202,15 @@ class Agent(ABC):
         The proposal is committed to `decisions` before anything acts on it, so
         a crash afterwards replays the stored answer instead of asking again.
         """
+        if self.naive:  # nothing is stored, so a crash means asking again
+            obj = self.llm.propose(system=system, prompt=prompt, schema=schema)
+            faults.crash(f"{self.role.value}.after_llm", case_id)
+            return obj
         select = "SELECT proposal_json FROM decisions WHERE case_id = ? AND step = ?"
         row = self.conn.execute(select, (case_id, step)).fetchone()
         if row is None:
             obj = self.llm.propose(system=system, prompt=prompt, schema=schema)  # no transaction open
+            faults.crash(f"{self.role.value}.after_llm", case_id)
             with transaction(self.conn):
                 self.conn.execute(
                     "INSERT OR IGNORE INTO decisions (decision_id, case_id, step, model, prompt_sha256,"
@@ -163,6 +222,7 @@ class Agent(ABC):
                     ),
                 )
                 row = self.conn.execute(select, (case_id, step)).fetchone()  # first writer wins
+            faults.crash(f"{self.role.value}.after_decision", case_id)
         return schema.model_validate_json(row["proposal_json"])
 
     def mark_decision(self, conn, case_id: str, step: str, status: str = "applied") -> None:
@@ -221,7 +281,7 @@ class Agent(ABC):
             rng = random.Random()
             self._loop(lambda: self.relay_once(rng))
 
-        targets = [worker] + [relay] * self.settings.relay_threads
+        targets = [worker] + [relay] * (0 if self.naive else self.settings.relay_threads)
         self._threads = [threading.Thread(target=t, daemon=True) for t in targets]
         for t in self._threads:
             t.start()
