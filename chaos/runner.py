@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import sqlite3
 import statistics
 import subprocess
@@ -34,6 +35,7 @@ from chaos.profiles import PROFILES, get_profile  # noqa: E402
 from protocol.db import parse_ts  # noqa: E402
 
 PATIENTS = 5
+MODES = ("protocol", "naive", "redis-dual-write", "redis-outbox")
 BEDROCK_CASE_CAP = 200  # total live-model cases allowed, over every runs.csv under results/
 # The only sample patient whose policy path ends at a human (evidence not documented).
 EXPECTED_ESCALATION = {"synthetic-pt-002"}
@@ -137,6 +139,9 @@ def run(
     profile = get_profile(profile).name
     if llm == "bedrock":
         check_bedrock_budget(cases)
+    redis_url = {**os.environ, **(extra_env or {})}.get("REDIS_URL") if mode.startswith("redis") else None
+    if mode.startswith("redis") and not redis_url:
+        raise SystemExit(f"refusing: mode {mode} needs REDIS_URL")
     ttl = ttl or case_ttl(cases)
     started = datetime.now(UTC)
     run_id = f"{started:%Y%m%dT%H%M%S}-{mode}-{profile}-s{seed}-n{cases}"
@@ -144,6 +149,7 @@ def run(
     (workdir / "crashes").mkdir(parents=True, exist_ok=True)
     env = {
         "MODE": mode,
+        "REDIS_PREFIX": run_id,  # each run gets its own streams
         "CHAOS_PROFILE": profile,
         "CHAOS_SEED": str(seed),
         "CHAOS_STATE_DIR": str(workdir / "crashes"),
@@ -163,22 +169,26 @@ def run(
     timeout_s = ttl + TIMEOUT_EXTRA_S
     begin = time.monotonic()
 
-    with LocalCluster(workdir, env) as cluster:
-        with ThreadPoolExecutor(8) as pool:
-            list(pool.map(lambda c: _submit(cluster, c, patients[c], begin + timeout_s), case_ids))
-        deadline = time.monotonic() + timeout_s  # counted from the last submit
-        quiet_since = None
-        while time.monotonic() < deadline:
-            time.sleep(0.5)
-            if not _settled(cluster, case_ids):
-                quiet_since = None
-                continue
-            quiet_since = quiet_since or time.monotonic()
-            if time.monotonic() - quiet_since >= SETTLE_S:  # let late replays land before judging
-                break
-        duration = time.monotonic() - begin
-        stats = httpx.get(f"{cluster.urls['proxy']}/chaos/stats", timeout=10).json()
-        restarts = sum(cluster.restarts.values())
+    try:
+        with LocalCluster(workdir, env) as cluster:
+            with ThreadPoolExecutor(8) as pool:
+                list(pool.map(lambda c: _submit(cluster, c, patients[c], begin + timeout_s), case_ids))
+            deadline = time.monotonic() + timeout_s  # counted from the last submit
+            quiet_since = None
+            while time.monotonic() < deadline:
+                time.sleep(0.5)
+                if not _settled(cluster, case_ids):
+                    quiet_since = None
+                    continue
+                quiet_since = quiet_since or time.monotonic()
+                if time.monotonic() - quiet_since >= SETTLE_S:  # let late replays land before judging
+                    break
+            duration = time.monotonic() - begin
+            stats = httpx.get(f"{cluster.urls['proxy']}/chaos/stats", timeout=10).json()
+            restarts = sum(cluster.restarts.values())
+    finally:
+        if redis_url:
+            _delete_streams(redis_url, run_id)
 
     snapshot = Snapshot(
         load_agent_data(workdir / "provider.db"),
@@ -238,6 +248,14 @@ def run(
     return row, violations
 
 
+def _delete_streams(url: str, prefix: str) -> None:
+    """Remove this run's two streams, also when the run failed."""
+    import redis
+
+    with redis.Redis.from_url(url) as client:
+        client.delete(f"{prefix}:provider", f"{prefix}:payer")
+
+
 def _lines(path: Path) -> int:
     return len(path.read_text().splitlines()) if path.exists() else 0
 
@@ -294,7 +312,7 @@ def _save_failing(directory: Path, row: dict, violations: list[Violation]) -> No
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--mode", default="protocol", choices=("protocol", "naive"))
+    ap.add_argument("--mode", default="protocol", choices=MODES)
     ap.add_argument("--profile", default="drop_dup", help=", ".join(PROFILES))
     ap.add_argument("--cases", type=int, default=100)
     ap.add_argument("--seed", type=int, default=1)

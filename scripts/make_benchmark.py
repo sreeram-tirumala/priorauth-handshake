@@ -23,6 +23,8 @@ MODES = ("protocol", "naive")
 PROFILES = ("none", "drop_dup", "drop_dup_crashes")
 CELLS = [(p, m) for p in PROFILES for m in MODES]
 SEED = "1"
+REDIS_MODES = ("protocol", "redis-dual-write", "redis-outbox")
+NETWORK_FAULTS = ("dropped_request", "dropped_response", "duplicated", "delayed", "replayed", "forged")
 INVARIANTS = {
     1: "at most one auth number",
     2: "both sides agree",
@@ -55,12 +57,47 @@ def select(rows: list[dict], cases: int) -> list[dict]:
     return [complete[commit][k][0] for k in CELLS]
 
 
+def select_redis(rows: list[dict], cases: int) -> list[dict]:
+    """The crash-profile rows for the Redis experiment from one clean commit, or [] if there is none."""
+    by_commit: dict[str, dict[str, list[dict]]] = {}
+    for r in rows:
+        if (r["cases"], r["seed"], r["llm"], r["profile"]) == (str(cases), SEED, "stub", "crashes"):
+            if r["mode"] in REDIS_MODES and not r["git_commit"].endswith("-dirty"):
+                by_commit.setdefault(r["git_commit"], {}).setdefault(r["mode"], []).append(r)
+    complete = {c: m for c, m in by_commit.items() if len(m) == len(REDIS_MODES)}
+    if not complete:
+        return []
+    commit = max(complete, key=lambda c: max(r["started_at"] for rs in complete[c].values() for r in rs))
+    if any(len(rs) > 1 for rs in complete[commit].values()):
+        raise MatrixError(f"commit {commit} has more than one row for a redis experiment cell")
+    return [complete[commit][m][0] for m in REDIS_MODES]
+
+
+def redis_section(rows: list[dict]) -> list[str]:
+    def network(r: dict) -> str:
+        # The proxy only sits on the HTTP path, so these faults never reach a Redis run.
+        return "n/a" if r["mode"].startswith("redis") else str(sum(int(r[k]) for k in NETWORK_FAULTS))
+
+    return [
+        "## Redis experiment (crash profile)",
+        f"Commit `{rows[0]['git_commit']}`, {rows[0]['cases']} cases per mode, seed {SEED}. Same business logic; "
+        "messages go over Redis Streams in the two redis modes. Redis itself is never crashed.",
+        table(
+            ["mode", "cases violating", "approved", "denied", "escalated", "unexpected", "unfinished",
+             "restarts", "network faults", "model calls", "run s"],
+            [[r[k] for k in ("mode", "cases_violating", "approved", "denied", "escalated",
+                             "unexpected_escalations", "unfinished", "restarts")]
+             + [network(r), r["model_calls"], r["duration_s"]] for r in rows],
+        ),
+    ]
+
+
 def table(header: list[str], rows: list[list[str]]) -> str:
     lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
     return "\n".join(lines + ["| " + " | ".join(r) + " |" for r in rows])
 
 
-def render(rows: list[dict], cases: int, extra: list[dict]) -> str:
+def render(rows: list[dict], cases: int, extra: list[dict], redis_rows: list[dict] | None = None) -> str:
     head = ["profile", "mode"]
     key = lambda r: [r["profile"], r["mode"]]  # noqa: E731
     first = rows[0]
@@ -110,6 +147,8 @@ def render(rows: list[dict], cases: int, extra: list[dict]) -> str:
                  for r in extra],
             ),
         ]
+    if redis_rows:
+        parts += redis_section(redis_rows)
     parts += [
         "## Known limits",
         f"- The retry backoff cap ({DEFAULT_CAP_S:g} s) is not configurable from the agents, so a message that fails repeatedly "
@@ -129,7 +168,7 @@ def build(runs_csv: Path, cases: int) -> str:
         if r["cases"] == str(cases) and r["seed"] != SEED and r["mode"] == "protocol"
         and r["profile"] == "drop_dup_crashes" and r["llm"] == "stub" and not r["git_commit"].endswith("-dirty")
     ]
-    return render(chosen, cases, extra)
+    return render(chosen, cases, extra, select_redis(rows, cases))
 
 
 START, END = "<!-- benchmark:start -->", "<!-- benchmark:end -->"

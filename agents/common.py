@@ -33,6 +33,7 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from agents import naive
+from agents.redis_transport import RedisTransport
 from agents.tracing import Tracing
 from chaos import faults
 from llm.base import LLM
@@ -46,7 +47,7 @@ from protocol.signing import Keyring
 log = logging.getLogger(__name__)
 
 IDLE_SLEEP_S = 0.05
-MODES = ("protocol", "naive")
+MODES = ("protocol", "naive", "redis-dual-write", "redis-outbox")
 
 
 def utcnow() -> datetime:
@@ -70,12 +71,16 @@ class Settings:
     relay_batch: int = 4
     trace_file: str | None = None
     trace_console: bool = False
+    redis_url: str | None = field(default=None, repr=False)  # may carry a password
+    redis_prefix: str = "priorauth"
 
     def __post_init__(self) -> None:
         if self.relay_lease_s <= HTTP_TIMEOUT_S:
             raise ValueError(f"relay_lease_s must exceed the {HTTP_TIMEOUT_S}s HTTP timeout, or nothing is sent")
         if self.mode not in MODES:
             raise ValueError(f"unsupported mode {self.mode!r}; expected one of {', '.join(MODES)}")
+        if self.mode.startswith("redis") and not self.redis_url:
+            raise ValueError(f"mode {self.mode} needs REDIS_URL")
 
     @classmethod
     def from_env(cls, role: Party, env: dict[str, str] | None = None) -> Settings:
@@ -96,6 +101,8 @@ class Settings:
             relay_batch=int(e.get("RELAY_BATCH") or 4),
             trace_file=e.get("OTEL_TRACES_FILE") or None,
             trace_console=e.get("OTEL_CONSOLE") == "1",
+            redis_url=e.get("REDIS_URL") or None,
+            redis_prefix=e.get("REDIS_PREFIX") or "priorauth",
         )
 
 
@@ -127,7 +134,13 @@ class Agent(ABC):
         self.llm = llm
         self.clock = clock
         self.client = client or _Client(self.role, timeout=5.0)
-        self.naive = settings.mode == "naive"
+        self.naive = settings.mode == "naive"  # naive receive path and no decision log
+        self.send_after_commit = settings.mode in ("naive", "redis-dual-write")  # no outbox
+        self.transport = (
+            RedisTransport(settings.redis_url, settings.redis_prefix, self.role)
+            if settings.mode.startswith("redis")
+            else None  # HTTP
+        )
         self.tracing = Tracing(self.role.value, file=settings.trace_file, console=settings.trace_console)
         self._local = threading.local()
         self._stop = threading.Event()
@@ -174,7 +187,7 @@ class Agent(ABC):
 
     @contextmanager
     def unit_of_work(self, case_id: str) -> Iterator[Any]:
-        """One transaction. In naive mode, messages built inside it are sent after the commit."""
+        """One transaction. Without an outbox, messages built inside it are sent after the commit."""
         self._local.outgoing = []
         self._local.queued = False
         with transaction(self.conn):
@@ -183,6 +196,9 @@ class Agent(ABC):
         if self._local.queued:
             faults.crash(f"{self.role.value}.after_commit_work", case_id)
         for row in outgoing:
+            if self.transport is not None:
+                self.transport.publish_from_memory(self, row)
+                continue
             naive.send_now(
                 row, client=self.client, peer_url=self.settings.peer_url,
                 keyring=self.settings.keyring, me=self.role, clock=self.clock,
@@ -197,10 +213,10 @@ class Agent(ABC):
         *,
         deadline_at: datetime | None = None,
     ) -> str:
-        """Queue a message inside `unit_of_work` (transactional outbox; naive: send after commit)."""
+        """Queue a message inside `unit_of_work` (transactional outbox; dual-write modes: send after commit)."""
         self._local.queued = True
         traceparent = self.tracing.traceparent()
-        if self.naive:
+        if self.send_after_commit:
             row = naive.build_message(
                 conn, case_id=case_id, type=type, payload=payload, deadline_at=deadline_at, traceparent=traceparent
             )
@@ -297,6 +313,10 @@ class Agent(ABC):
             log.exception("%s: processing case %s failed", self.role.value, case_id)
 
     def relay_once(self, rng: random.Random) -> int:
+        if self.send_after_commit:
+            return 0  # there is no outbox to drain
+        if self.transport is not None:
+            return self.transport.relay_once(self, rng)
         return run_once(
             self.conn,
             self.client,
@@ -309,6 +329,12 @@ class Agent(ABC):
             lease_s=self.settings.relay_lease_s,
             clock=self.clock,
         )
+
+    def consume_once(self) -> int:
+        return self.transport.consume_once(self) if self.transport is not None else 0
+
+    def log_failure(self, what: str) -> None:
+        log.exception("%s: handling %s failed", self.role.value, what)
 
     def _loop(self, step: Callable[[], int]) -> None:
         while not self._stop.is_set():
@@ -331,7 +357,9 @@ class Agent(ABC):
             rng = random.Random()
             self._loop(lambda: self.relay_once(rng))
 
-        targets = [worker] + [relay] * (0 if self.naive else self.settings.relay_threads)
+        targets = [worker] + [relay] * (0 if self.send_after_commit else self.settings.relay_threads)
+        if self.transport is not None:
+            targets.append(lambda: self._loop(self.consume_once))
         self._threads = [threading.Thread(target=t, daemon=True) for t in targets]
         for t in self._threads:
             t.start()

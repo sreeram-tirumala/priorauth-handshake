@@ -18,6 +18,7 @@ x-app: &app
     AWS_REGION: ${AWS_REGION:-}
     BEDROCK_MODEL_ID: ${BEDROCK_MODEL_ID:-}
     MODE: ${MODE:-protocol}
+    REDIS_URL: ${REDIS_URL:-}  # redis://redis:6379 with --profile redis
     PROVIDER_PARTNER_KEY: ${PROVIDER_PARTNER_KEY:-}
     PAYER_PARTNER_KEY: ${PAYER_PARTNER_KEY:-}
     # Fault injection, off unless CHAOS_PROFILE is set (chaos/profiles.py).
@@ -67,6 +68,11 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  redis:  # only for MODE=redis-*: docker compose --profile redis up
+    image: redis:7-alpine
+    profiles: ["redis"]
+    ports: ["127.0.0.1:6379:6379"]
 
 volumes:
   provider-db:

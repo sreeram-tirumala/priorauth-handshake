@@ -21,7 +21,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.3"]
+redis = ["redis>=5"]
+dev = ["pytest>=8.3", "redis>=5", "fakeredis>=2.26"]
 # boto3 needs this to read credentials from an `aws login` profile (not needed with an EC2 instance role).
 aws-login = ["botocore[crt]"]
 

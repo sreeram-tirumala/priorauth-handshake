@@ -9,7 +9,7 @@ WORKDIR /app
 # Install dependencies only (cached layer). Code is NOT installed into
 # site-packages: it runs from /app so contracts/ and data/ sit beside it.
 COPY pyproject.toml ./
-RUN python -c "import tomllib; d = tomllib.load(open('pyproject.toml','rb')); print('\n'.join(d['project']['dependencies']))" > /tmp/requirements.txt \
+RUN python -c "import tomllib; d = tomllib.load(open('pyproject.toml','rb')); print('\n'.join(d['project']['dependencies'] + d['project']['optional-dependencies']['redis']))" > /tmp/requirements.txt \
     && pip install -r /tmp/requirements.txt
 
 COPY . /app

@@ -60,8 +60,10 @@ class Pair:
     def tick(self, seconds: float = 1.0) -> None:
         for agent in (self.provider, self.payer):
             agent.relay_once(self.rng)
+            agent.consume_once()  # does nothing outside the redis modes
             agent.work_once()
             agent.relay_once(self.rng)
+            agent.consume_once()
         self.now += timedelta(seconds=seconds)
 
     def run(self, ticks: int = 12, seconds: float = 1.0) -> None:
