@@ -227,3 +227,4 @@ __marimo__/
 *.db-wal
 *.db-shm
 results/tmp/
+.DS_Store
