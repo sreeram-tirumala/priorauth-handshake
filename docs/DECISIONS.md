@@ -87,3 +87,10 @@ Each entry: phase, choice, why, how to undo. Entries marked **LOOK** are ones th
 ## D14 (3) Timing runs live in results/timing/
 - Gate 1 round 2 still asked for this; taken as the reviewer's safer option. No run row is ever deleted.
 - Undo: delete the directory.
+
+## D15 (3) Some early run rows were deleted **LOOK**
+- Before the Phase 2 harness was committed I cleared results/runs.csv and old failing seeds twice: a 10-case
+  smoke run, and first 100-case runs made from an uncommitted tree (including the first sighting of the D11
+  bug). Every row in the file since then is kept, and no published table ever used a deleted row.
+- The reviewer caught a number from a deleted run in the postmortem; it was removed.
+- Undo: not possible; those runs can be repeated from their seeds.

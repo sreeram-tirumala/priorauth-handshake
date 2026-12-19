@@ -1,0 +1,172 @@
+{
+  "rerun": "python chaos/runner.py --mode naive --profile drop_dup --cases 500 --seed 1",
+  "note": "The fault schedule repeats exactly; thread timing does not.",
+  "run": {
+    "run_id": "20261219T013237-naive-drop_dup-s1-n500",
+    "started_at": "2026-12-19T01:32:37+00:00",
+    "git_commit": "a84f125",
+    "mode": "naive",
+    "profile": "drop_dup",
+    "seed": 1,
+    "cases": 500,
+    "llm": "stub",
+    "case_ttl_s": 105,
+    "timeout_s": 135,
+    "duration_s": 114.9,
+    "approved": 298,
+    "denied": 99,
+    "escalated": 103,
+    "unfinished": 0,
+    "unexpected_escalations": 3,
+    "inv1": 0,
+    "inv2": 3,
+    "inv3": 0,
+    "inv4": 0,
+    "inv5": 0,
+    "inv6": 22,
+    "inv7": 0,
+    "cases_violating": 24,
+    "restarts": 0,
+    "dropped_request": 275,
+    "dropped_response": 144,
+    "duplicated": 349,
+    "delayed": 566,
+    "replayed": 90,
+    "forged": 110,
+    "forged_accepted": 0,
+    "p50_decision_s": 6.707,
+    "p95_decision_s": 12.428,
+    "llm_calls": "",
+    "input_tokens": "",
+    "output_tokens": "",
+    "model_calls": 924
+  },
+  "violations": 25,
+  "first_violations": [
+    {
+      "invariant": 2,
+      "case_id": "case-1-0067",
+      "detail": "provider=('ESCALATED', None) payer=('APPROVED', 'AUTH-4D4D16594B')"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0364",
+      "detail": "provider=('ESCALATED', None) payer=('DENIED', None)"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0435",
+      "detail": "provider=('ESCALATED', None) payer=('APPROVED', 'AUTH-E8698F2955')"
+    },
+    {
+      "invariant": 6,
+      "case_id": "case-1-0006",
+      "detail": "provider applied message 01a28bed-f92c-7359-92df-451e51c741e8 2 times (PEND)"
+    },
+    {
+      "invariant": 6,
+      "case_id": "case-1-0027",
+      "detail": "provider applied message 01a28bed-f965-7677-a21f-5a820f4dbda4 2 times (PEND)"
+    },
+    {
+      "invariant": 6,
+      "case_id": "case-1-0067",
+      "detail": "provider applied message 01a28bed-fc85-75f3-ae45-bd5b35906f5d 2 times (PEND)"
+    },
+    {
+      "invariant": 6,
+      "case_id": "case-1-0096",
+      "detail": "provider applied message 01a28bee-0337-72b3-bd28-8513bc45438f 2 times (PEND)"
+    },
+    {
+      "invariant": 6,
+      "case_id": "case-1-0117",
+      "detail": "provider applied message 01a28bee-058f-71a9-89bb-4542ad438095 2 times (PEND)"
+    },
+    {
+      "invariant": 6,
+      "case_id": "case-1-0137",
+      "detail": "provider applied message 01a28bee-087e-7646-a71d-72b2cf0d555b 2 times (PEND)"
+    },
+    {
+      "invariant": 6,
+      "case_id": "case-1-0132",
+      "detail": "provider applied message 01a28bee-08ec-70cc-ab3e-efbb32101a3c 2 times (PEND)"
+    },
+    {
+      "invariant": 6,
+      "case_id": "case-1-0202",
+      "detail": "provider applied message 01a28bee-0e70-72f1-9942-cac89918ee59 2 times (PEND)"
+    },
+    {
+      "invariant": 6,
+      "case_id": "case-1-0206",
+      "detail": "provider applied message 01a28bee-112f-7759-bced-24e658cbdf7b 2 times (PEND)"
+    },
+    {
+      "invariant": 6,
+      "case_id": "case-1-0221",
+      "detail": "provider applied message 01a28bee-1753-77a0-94ff-2de9633fdfe5 2 times (PEND)"
+    },
+    {
+      "invariant": 6,
+      "case_id": "case-1-0246",
+      "detail": "provider applied message 01a28bee-1806-7290-b77a-ddc1c5905b17 2 times (PEND)"
+    },
+    {
+      "invariant": 6,
+      "case_id": "case-1-0301",
+      "detail": "provider applied message 01a28bee-1b1e-77ca-bb17-126b00c6c651 3 times (PEND)"
+    },
+    {
+      "invariant": 6,
+      "case_id": "case-1-0312",
+      "detail": "provider applied message 01a28bee-1c66-7797-8f81-c490a18ba308 2 times (PEND)"
+    },
+    {
+      "invariant": 6,
+      "case_id": "case-1-0356",
+      "detail": "provider applied message 01a28bee-2127-70af-96ff-445e39bad513 2 times (PEND)"
+    },
+    {
+      "invariant": 6,
+      "case_id": "case-1-0372",
+      "detail": "provider applied message 01a28bee-233b-71cf-821b-6957152d85e3 3 times (PEND)"
+    },
+    {
+      "invariant": 6,
+      "case_id": "case-1-0411",
+      "detail": "provider applied message 01a28bee-24d7-71d7-b52c-7d00226ab779 2 times (PEND)"
+    },
+    {
+      "invariant": 6,
+      "case_id": "case-1-0431",
+      "detail": "provider applied message 01a28bee-27bb-76aa-945a-0213d78c8392 2 times (PEND)"
+    },
+    {
+      "invariant": 6,
+      "case_id": "case-1-0436",
+      "detail": "provider applied message 01a28bee-29cd-7004-977c-a0325ea2902b 2 times (PEND)"
+    },
+    {
+      "invariant": 6,
+      "case_id": "case-1-0461",
+      "detail": "provider applied message 01a28bee-2ac0-74a1-b675-a9baf315346a 2 times (PEND)"
+    },
+    {
+      "invariant": 6,
+      "case_id": "case-1-0422",
+      "detail": "provider applied message 01a28bee-2ac2-7648-96df-0592ddc9a3de 2 times (PEND)"
+    },
+    {
+      "invariant": 6,
+      "case_id": "case-1-0476",
+      "detail": "provider applied message 01a28bee-2c7c-7588-95eb-9804a0e2858b 2 times (PEND)"
+    },
+    {
+      "invariant": 6,
+      "case_id": "case-1-0497",
+      "detail": "provider applied message 01a28bee-2e95-712a-b94d-5b168f1c41de 2 times (PEND)"
+    }
+  ]
+}

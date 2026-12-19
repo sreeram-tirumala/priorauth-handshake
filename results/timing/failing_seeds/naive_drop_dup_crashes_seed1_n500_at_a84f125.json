@@ -1,0 +1,247 @@
+{
+  "rerun": "python chaos/runner.py --mode naive --profile drop_dup_crashes --cases 500 --seed 1",
+  "note": "The fault schedule repeats exactly; thread timing does not.",
+  "run": {
+    "run_id": "20261219T012938-naive-drop_dup_crashes-s1-n500",
+    "started_at": "2026-12-19T01:29:38+00:00",
+    "git_commit": "a84f125",
+    "mode": "naive",
+    "profile": "drop_dup_crashes",
+    "seed": 1,
+    "cases": 500,
+    "llm": "stub",
+    "case_ttl_s": 105,
+    "timeout_s": 135,
+    "duration_s": 135.9,
+    "approved": 128,
+    "denied": 48,
+    "escalated": 324,
+    "unfinished": 0,
+    "unexpected_escalations": 224,
+    "inv1": 0,
+    "inv2": 234,
+    "inv3": 0,
+    "inv4": 0,
+    "inv5": 0,
+    "inv6": 6,
+    "inv7": 0,
+    "cases_violating": 240,
+    "restarts": 67,
+    "dropped_request": 249,
+    "dropped_response": 69,
+    "duplicated": 156,
+    "delayed": 465,
+    "replayed": 39,
+    "forged": 98,
+    "forged_accepted": 0,
+    "p50_decision_s": 2.026,
+    "p95_decision_s": 95.173,
+    "llm_calls": "",
+    "input_tokens": "",
+    "output_tokens": "",
+    "model_calls": 490
+  },
+  "violations": 240,
+  "first_violations": [
+    {
+      "invariant": 2,
+      "case_id": "case-1-0000",
+      "detail": "provider=('ESCALATED', None) payer=('APPROVED', 'AUTH-8422A103E8')"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0001",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0002",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0003",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0004",
+      "detail": "provider=('ESCALATED', None) payer=('DENIED', None)"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0005",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0006",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0008",
+      "detail": "provider=('ESCALATED', None) payer=('APPROVED', 'AUTH-2B99C87C68')"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0009",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0010",
+      "detail": "provider=('ESCALATED', None) payer=('APPROVED', 'AUTH-FE9618FC41')"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0012",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0017",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0032",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0034",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0043",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0044",
+      "detail": "provider=('ESCALATED', None) payer=('DENIED', None)"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0049",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0050",
+      "detail": "provider=('ESCALATED', None) payer=('APPROVED', 'AUTH-C55BDD99A0')"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0053",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0054",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0055",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0056",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0057",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0058",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0059",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0060",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0061",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0062",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0063",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0064",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0065",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0066",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0067",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0068",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0069",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0070",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0071",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0073",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0074",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    },
+    {
+      "invariant": 2,
+      "case_id": "case-1-0075",
+      "detail": "provider=('ESCALATED', None) payer=None"
+    }
+  ]
+}

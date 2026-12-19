@@ -11,9 +11,14 @@ from __future__ import annotations
 
 import argparse
 import csv
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from protocol.relay import DEFAULT_CAP_S  # noqa: E402
+
 MODES = ("protocol", "naive")
 PROFILES = ("none", "drop_dup", "drop_dup_crashes")
 CELLS = [(p, m) for p in PROFILES for m in MODES]
@@ -79,6 +84,8 @@ def render(rows: list[dict], cases: int, extra: list[dict]) -> str:
              for r in rows],
         ),
         "## Faults injected",
+        "Not a like-for-like comparison: a run whose cases end early sends fewer messages and reaches fewer "
+        "crash points, so it receives fewer faults.",
         table(
             head + ["restarts", "dropped req", "dropped resp", "duplicated", "delayed", "replayed", "forged",
                     "forged accepted"],
@@ -105,7 +112,7 @@ def render(rows: list[dict], cases: int, extra: list[dict]) -> str:
         ]
     parts += [
         "## Known limits",
-        "- The retry backoff cap (30 s) is not configurable from the agents, so a message that fails repeatedly "
+        f"- The retry backoff cap ({DEFAULT_CAP_S:g} s) is not configurable from the agents, so a message that fails repeatedly "
         "can miss the payer's cutoff and the case is escalated (docs/DECISIONS.md D12).\n"
         "- The naive baseline keeps signatures, contracts, the state machine and 3 in-memory retries (D9).\n"
         "- The invariant checks were written by the same agent as the protocol (D7).",

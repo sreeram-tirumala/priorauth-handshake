@@ -27,7 +27,7 @@ Naive under crashes fails invariant 2 (53 cases): a crash loses the in-memory me
 escalates alone. Forged requests accepted: 0 in every run.
 
 ## Bug found and fixed (D11)
-Protocol mode failed invariant 2 at 95f5fd5 (9 cases in the recorded rerun, 12 in the first): a crashed relay
+Protocol mode failed invariant 2 at 95f5fd5 (9 cases in the recorded run): a crashed relay
 left up to 10 rows leased for 30 s, longer than a 45 s deadline could absorb twice. Regression test first,
 then lease 8 s / batch 4 through existing run_once parameters. relay.py and inbox_outbox.py unchanged.
 runs.csv keeps the failing row (95f5fd5) and the two verification rows (65e5ae5).
@@ -40,6 +40,6 @@ Processes rather than containers in the runner (D8). RELAY_THREADS=8 in runs.
 
 ## Open issues
 - D12: 30 s backoff cap; one unexpected escalation under drop_dup_crashes.
-- Rerunning a seed repeats the fault schedule, not the exact interleaving (12 vs 9 violations).
+- Rerunning a seed repeats the fault schedule, not the exact interleaving.
 - The proxy logs a harmless ClientDisconnect traceback when an agent dies mid-request.
 - GET /chaos/stats and the agents' read endpoints are unauthenticated (demo only).
