@@ -7,6 +7,9 @@ prompt change between runs would make a pooled figure meaningless.
 from __future__ import annotations
 
 import csv
+import json
+import statistics
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,6 +20,26 @@ COLUMNS = (
     ("output tokens", "output_tokens"), ("p50 decision s", "p50_decision_s"),
     ("p95 decision s", "p95_decision_s"), ("run s", "duration_s"),
 )
+
+
+def evidence(directory: Path) -> str:
+    """Per-patient outcomes and single-call latency, from the files kept beside the main run."""
+    outcomes, traces = directory / "outcomes_195.csv", directory / "traces_195.jsonl"
+    if not (outcomes.exists() and traces.exists()):
+        return ""
+    with outcomes.open(newline="") as f:
+        count = Counter((r["patient"], r["state"]) for r in csv.DictReader(f))
+    spans = [json.loads(line) for line in traces.read_text().splitlines()]
+    calls = sorted(s["duration_ms"] for s in spans if s["name"] == "model call")
+    lines = ["| patient | state | cases |", "|---|---|---|"]
+    lines += [f"| {p} | {s} | {n} |" for (p, s), n in sorted(count.items())]
+    return (
+        "\n## The 195-case run by patient (results/bedrock/outcomes_195.csv)\n\n" + "\n".join(lines) + "\n\n"
+        "Only synthetic-pt-002 is meant to escalate. The synthetic-pt-003 escalations are a regression from the "
+        "review prompt (docs/DECISIONS.md D17).\n\n"
+        f"Single model call, from the trace file: median {statistics.median(calls):.0f} ms, "
+        f"maximum {calls[-1]:.0f} ms over {len(calls)} calls.\n"
+    )
 
 
 def build(runs_csv: Path) -> str:
@@ -33,6 +56,7 @@ def build(runs_csv: Path) -> str:
         "Decision time is from the case being opened to the payer's outcome, with all cases submitted at once, "
         "so it includes queueing. An unexpected escalation means the model did not support the outcome the "
         "policy path leads to. Each row is one run.\n\n" + "\n".join(lines) + "\n"
+        + evidence(runs_csv.parent / "bedrock")
     )
 
 

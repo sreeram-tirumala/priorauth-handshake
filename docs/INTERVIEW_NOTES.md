@@ -24,3 +24,13 @@
 - "Were any results thrown away?" Yes: smoke runs and the first sighting of the lease bug, before the harness
   was committed (D15). Every row since is kept, and the table builder refuses duplicate cells.
 - "Is this reproducible?" The fault schedule is; thread timing is not.
+
+## Phase 4
+- "Why are p50/p95 44 s and 73 s?" All 195 cases were submitted at once, so it is mostly queueing. A single
+  model call has a median of about 1 s (trace file).
+- "Your prompt change made things worse." Yes: tuned on one case out of five. The mistake became a safe
+  escalation, never a wrong approval or denial. The suggested fix is untested (budget used).
+- "Why put traceparent in the signed envelope?" Retries and the proxy cannot change it. The worker step reads
+  it back from the inbox row, which survives a crash.
+- "Your report reads a file other than runs.csv." Yes, logged (D18); a committed script writes it and a test
+  checks it against the run's row.

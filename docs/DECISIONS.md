@@ -100,3 +100,21 @@ Each entry: phase, choice, why, how to undo. Entries marked **LOOK** are ones th
   attachment kind. The prompt now says an attachment of the required kind meets the item.
 - What this means: for attachment criteria the model cannot judge content; presence is all anyone checks.
 - Undo: remove the sentence from SYSTEM_PROMPT in agents/payer/reviewer.py (or pass attachment contents).
+
+## D17 (4) Open: the D16 prompt change broke a different criterion **LOOK**
+- In the 195-case run 32 of 39 synthetic-pt-003 cases escalated. The model read the attachment sentence as
+  "every item needs a document" and refused `recent_hba1c`, which has no attachment_kind.
+- Safe direction (escalated, never approved or denied wrongly), but not intended.
+- Not fixed: the 200-case budget is used up, so a change could not be verified against the model.
+- Suggested: append "An item with no attachment_kind is met by a documented answer; it needs no document."
+  to SYSTEM_PROMPT, then run a few cases.
+
+## D18 (4) The Bedrock report also reads two evidence files **LOOK**
+- CLAUDE.md says tables are filled only from results/runs.csv. results/bedrock.md has one extra table (by
+  patient) and one latency line that come from results/bedrock/.
+- They were written by: `python scripts/export_run_evidence.py results/tmp/<195-case run id> results/bedrock 195`
+  (run id 20261219T015214-protocol-none-s2-n195). The test checks the file's totals against the runs.csv row.
+- results/tmp/ is not committed, so only this machine can re-run the export; the copies are the lasting record.
+- Also: the 200-case guard counts only finished runs recorded in runs.csv. The smoke script's calls and any
+  crashed run are outside it.
+- Undo: remove `evidence()` from scripts/make_bedrock_report.py and delete results/bedrock/.

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import csv
 import re
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -42,3 +44,24 @@ def test_committed_report_is_exactly_what_the_generator_produces():
     assert report.exists(), "run scripts/make_benchmark.py"
     cases = int(re.search(r"(\d+) cases per cell", report.read_text()).group(1))
     assert report.read_text() == build(ROOT / "results" / "runs.csv", cases)
+
+
+def test_committed_bedrock_report_is_generated():
+    from scripts.make_bedrock_report import build as bedrock
+
+    assert (ROOT / "results" / "bedrock.md").read_text() == bedrock(ROOT / "results" / "runs.csv")
+
+
+def test_bedrock_outcomes_file_agrees_with_runs_csv():
+    """The per-patient table comes from a second file, so it must match the run's row (DECISIONS D18)."""
+    with (ROOT / "results" / "runs.csv").open(newline="") as f:
+        [run] = [r for r in csv.DictReader(f) if r["llm"] == "bedrock" and r["cases"] == "195"]
+    with (ROOT / "results" / "bedrock" / "outcomes_195.csv").open(newline="") as f:
+        outcomes = list(csv.DictReader(f))
+    states = Counter(r["state"] for r in outcomes)
+    assert len(outcomes) == 195
+    assert [states["APPROVED"], states["DENIED"], states["ESCALATED"]] == [
+        int(run[k]) for k in ("approved", "denied", "escalated")
+    ]
+    unexpected = [r for r in outcomes if r["state"] == "ESCALATED" and r["patient"] != "synthetic-pt-002"]
+    assert len(unexpected) == int(run["unexpected_escalations"])
