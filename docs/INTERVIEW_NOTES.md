@@ -34,3 +34,10 @@
   it back from the inbox row, which survives a crash.
 - "Your report reads a file other than runs.csv." Yes, logged (D18); a committed script writes it and a test
   checks it against the run's row.
+
+## Phase 5
+- "Isn't the gap smaller against a real baseline than against none at all?" Yes, on purpose: the naive mode
+  signs, checks contracts, keeps the state machine and tries each send 3 times (D9).
+- "Why not a shared broker or exactly-once transport?" Two companies will not share a broker, and no
+  transport gives exactly-once across them; at-least-once plus an idempotent receiver gives exactly-once
+  effects.

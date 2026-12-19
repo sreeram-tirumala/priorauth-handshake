@@ -72,5 +72,5 @@ Model calls counts every call made, including repeats after a crash. Decision ti
 ## Known limits
 
 - The retry backoff cap (30 s) is not configurable from the agents, so a message that fails repeatedly can miss the payer's cutoff and the case is escalated (docs/DECISIONS.md D12).
-- The naive baseline keeps signatures, contracts, the state machine and 3 in-memory retries (D9).
+- The naive baseline keeps signatures, contracts, the state machine and 3 in-memory send attempts (D9).
 - The invariant checks were written by the same agent as the protocol (D7).

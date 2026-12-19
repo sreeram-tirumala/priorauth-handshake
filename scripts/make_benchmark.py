@@ -114,7 +114,7 @@ def render(rows: list[dict], cases: int, extra: list[dict]) -> str:
         "## Known limits",
         f"- The retry backoff cap ({DEFAULT_CAP_S:g} s) is not configurable from the agents, so a message that fails repeatedly "
         "can miss the payer's cutoff and the case is escalated (docs/DECISIONS.md D12).\n"
-        "- The naive baseline keeps signatures, contracts, the state machine and 3 in-memory retries (D9).\n"
+        "- The naive baseline keeps signatures, contracts, the state machine and 3 in-memory send attempts (D9).\n"
         "- The invariant checks were written by the same agent as the protocol (D7).",
     ]
     return "\n\n".join(parts) + "\n"
@@ -132,12 +132,27 @@ def build(runs_csv: Path, cases: int) -> str:
     return render(chosen, cases, extra)
 
 
+START, END = "<!-- benchmark:start -->", "<!-- benchmark:end -->"
+
+
+def embed(readme: str, report: str) -> str:
+    """`readme` with the text between the markers replaced by the report, its headings two levels down."""
+    if readme.count(START) != 1 or readme.count(END) != 1:
+        raise SystemExit("README.md needs exactly one pair of benchmark markers")
+    body = report.split("\n", 1)[1].strip()  # drop the "# Benchmark" title
+    body = "\n".join("#" + line if line.startswith("## ") else line for line in body.splitlines())
+    before, rest = readme.split(START)
+    return f"{before}{START}\n{body}\n{END}{rest.split(END)[1]}"
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--cases", type=int, default=500)
     args = ap.parse_args()
     text = build(ROOT / "results" / "runs.csv", args.cases)
     (ROOT / "results" / "benchmark.md").write_text(text)
+    readme = ROOT / "README.md"
+    readme.write_text(embed(readme.read_text(), text))
     print(text)
 
 

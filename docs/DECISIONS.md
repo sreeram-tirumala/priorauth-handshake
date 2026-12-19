@@ -118,3 +118,15 @@ Each entry: phase, choice, why, how to undo. Entries marked **LOOK** are ones th
 - Also: the 200-case guard counts only finished runs recorded in runs.csv. The smoke script's calls and any
   crashed run are outside it.
 - Undo: remove `evidence()` from scripts/make_bedrock_report.py and delete results/bedrock/.
+
+## D19 (5) Where the README tradeoffs table comes from **LOOK**
+- Source: the table under "Tradeoffs to write up in the README" in your plan document, read through the
+  Claude Docs connector. Nothing else from that document is in the repo.
+- Its six rows are kept: delivery guarantee, transport, state storage, LLM nondeterminism, message trust,
+  deadline miss. Wording changes: transport adds that the proxy is only for faults and "between orgs" is
+  spelled out; LLM row says "can fork"; message trust says "key per partner" and "too much for this build"
+  (was "too much setup for 24 hours; named as next step"); deadline row says a patient should never be
+  refused because a clock ran out (was "wrong for patients and against the spirit of the rule").
+- The build also differs from that plan: no periodic hash comparison (status query after the deadline only,
+  D5), and out-of-order messages are not held, the sender retries.
+- Undo: edit the table in README.md.
