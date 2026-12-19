@@ -24,6 +24,8 @@ MAX_PEND_ROUNDS = 2
 
 SYSTEM_PROMPT = (
     "You review synthetic prior-authorization requests against one coverage policy. "
+    "A required item that names an attachment_kind is met when attachment_kinds contains that kind: the "
+    "document is on file, though you are not shown its contents. "
     "For every required item say whether the evidence given satisfies it, then recommend "
     "APPROVE, PEND (evidence is missing) or DENY. You only recommend; software decides."
 )

@@ -94,3 +94,9 @@ Each entry: phase, choice, why, how to undo. Entries marked **LOOK** are ones th
   bug). Every row in the file since then is kept, and no published table ever used a deleted row.
 - The reviewer caught a number from a deleted run in the postmortem; it was removed.
 - Undo: not possible; those runs can be repeated from their seeds.
+
+## D16 (4) Review prompt states that an attachment on file meets its criterion **LOOK**
+- In the 5-case live trial the model marked patient 001's therapy criterion unmet: it was given only the
+  attachment kind. The prompt now says an attachment of the required kind meets the item.
+- What this means: for attachment criteria the model cannot judge content; presence is all anyone checks.
+- Undo: remove the sentence from SYSTEM_PROMPT in agents/payer/reviewer.py (or pass attachment contents).

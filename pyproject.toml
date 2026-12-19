@@ -22,6 +22,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.3"]
+# boto3 needs this to read credentials from an `aws login` profile (not needed with an EC2 instance role).
+aws-login = ["botocore[crt]"]
 
 [tool.setuptools.packages.find]
 include = ["agents*", "protocol*", "llm*", "chaos*"]
