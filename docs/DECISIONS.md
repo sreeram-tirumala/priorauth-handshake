@@ -71,3 +71,10 @@ Each entry: phase, choice, why, how to undo. Entries marked **LOOK** are ones th
 - Fix: the agents pass lease 8 s and batch 4 to `run_once` (existing parameters). relay.py is unchanged; its
   30 s default is now unused by the agents. Regression test in tests/test_agents.py, failing before the fix.
 - Undo: set RELAY_LEASE_S=30 RELAY_BATCH=10.
+
+## D12 (2) Open: the retry backoff cap cannot be set from the agents **LOOK**
+- `run_once` calls `record_outcome` with the default 30 s cap. With a 45 s deadline, a message that fails many
+  times in a row can next be tried after the payer's cutoff, so the case is escalated (safe, but not wanted):
+  1 of 100 cases in drop_dup_crashes, seed 1.
+- Not fixed: it needs a change to relay.py (your file). Suggested: let `run_once` take `base`/`cap`, with a
+  failing test first.
