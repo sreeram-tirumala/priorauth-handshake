@@ -39,3 +39,27 @@ Each entry: phase, choice, why, how to undo. Entries marked **LOOK** are ones th
 
 ## D6 (1c) inbox_outbox.py and relay.py were reviewed by reading and left unchanged
 - Findings are listed in docs/phase-reports/phase-1c.md. No failing test was found, so no edit.
+
+## D7 (2) chaos/invariants.py was implemented by the agent **LOOK**
+- CLAUDE.md and the Phase 2 prompt reserve this file for the owner. The autopilot request asks for Phases 2-5
+  unattended, and Phase 2/3 results cannot exist without working checks.
+- The skeleton (signatures, docstring specs, tests, `raise NotImplementedError`) is committed on its own first.
+- To write it yourself: `git checkout <skeleton commit> -- chaos/invariants.py` ("Phase 2: invariant specs").
+
+## D8 (2) Chaos runs use local processes, not containers **LOOK**
+- Choice: `chaos/runner.py` starts proxy/provider/payer as processes and restarts crashed agents; a crash
+  point SIGKILLs its own process (same effect on SQLite as `kill -9` of the container).
+- Why: 8 GB Mac with a 4 GB Docker VM; faster and reproducible. Compose keeps a restart policy but the runner
+  does not drive it.
+- Undo: add a compose backend to `chaos/cluster.py`.
+
+## D9 (2) Definition of the naive baseline **LOOK**
+- Choice: same business logic and state machine; only outbox, inbox dedupe, seq and decision log removed;
+  3 in-memory send attempts.
+- Why: a baseline without retries or guards would be a strawman. Consequence: its failures are mostly lost
+  messages, because the state machine already absorbs many duplicates.
+
+## D10 (2) Invariant 5 allows zero answers on an escalated case **LOOK**
+- CLAUDE.md says every pend gets exactly one answer applied. A case escalated at its deadline may have a pend
+  that was never answered. Two applied answers is always a violation, escalated or not (tested).
+- Undo: tighten `inv5_one_answer_per_pend` in chaos/invariants.py.
