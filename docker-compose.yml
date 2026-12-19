@@ -5,6 +5,8 @@
 
 x-app: &app
   build: .
+  restart: on-failure  # a crash point SIGKILLs the process; Docker brings it back
+  init: true  # the app is not PID 1, so SIGKILL on itself takes effect
   env_file:
     - path: .env
       required: false
@@ -16,6 +18,10 @@ x-app: &app
     MODE: ${MODE:-protocol}
     PROVIDER_PARTNER_KEY: ${PROVIDER_PARTNER_KEY:-}
     PAYER_PARTNER_KEY: ${PAYER_PARTNER_KEY:-}
+    # Fault injection, off unless CHAOS_PROFILE is set (chaos/profiles.py).
+    CHAOS_PROFILE: ${CHAOS_PROFILE:-}
+    CHAOS_SEED: ${CHAOS_SEED:-0}
+    CHAOS_STATE_DIR: /data/crashes
 
 services:
   proxy:

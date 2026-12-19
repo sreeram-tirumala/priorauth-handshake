@@ -43,6 +43,7 @@ def should_crash(point: str, case_id: str) -> bool:
     seed = os.environ.get("CHAOS_SEED", "0")
     if chance(seed, point, case_id) >= get_profile(name).crash:
         return False
+    Path(state_dir).mkdir(parents=True, exist_ok=True)
     marker = Path(state_dir) / hashlib.sha256(f"{point}|{case_id}".encode()).hexdigest()
     try:
         fd = os.open(marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY)

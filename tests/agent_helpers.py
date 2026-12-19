@@ -17,7 +17,7 @@ from tests.protocol_helpers import KEYRING, T0
 
 
 class Pair:
-    def __init__(self, tmp: Path, *, ttl: float = 600.0):
+    def __init__(self, tmp: Path, *, ttl: float = 600.0, mode: str = "protocol"):
         self.now = T0
         self.drop: set[str] = set()  # message types (or "status") whose delivery is lost
         clock = lambda: self.now  # noqa: E731
@@ -25,7 +25,7 @@ class Pair:
         def settings(name: str) -> Settings:
             return Settings(
                 db_path=str(tmp / f"{name}.db"), peer_url="http://peer", keyring=KEYRING,
-                case_ttl_s=ttl, escalate_margin_s=60, decision_grace_s=120,
+                case_ttl_s=ttl, escalate_margin_s=60, decision_grace_s=120, mode=mode,
             )
 
         def to_payer(req: httpx.Request) -> httpx.Response:
