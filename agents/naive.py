@@ -66,6 +66,7 @@ def build_message(
     type: MessageType,
     payload: dict,
     deadline_at: datetime | None,
+    traceparent: str | None = None,
 ) -> OutboxRow:
     """Like enqueue_outbox, but returns the message instead of storing it."""
     case = get_case(conn, case_id)
@@ -76,7 +77,7 @@ def build_message(
     conn.execute("UPDATE cases SET next_out_seq = next_out_seq + 1 WHERE case_id = ?", (case_id,))
     return OutboxRow(
         message_id=str(uuid.uuid7()), case_id=case_id, seq=case.next_out_seq, type=type, contract=contract,
-        payload=payload, deadline_at=deadline_at or parse_ts(case.deadline_at), traceparent=None, attempts=0,
+        payload=payload, deadline_at=deadline_at or parse_ts(case.deadline_at), traceparent=traceparent, attempts=0,
     )
 
 

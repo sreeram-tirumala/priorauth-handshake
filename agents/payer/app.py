@@ -100,6 +100,11 @@ class PayerAgent(Agent):
             if case.state != State.UNDER_REVIEW:
                 return
 
+        with self.tracing.span("review", parent=self.trace_parent(case_id), case_id=case_id):
+            self._review(case)
+
+    def _review(self, case: CaseRow) -> None:
+        conn, case_id = self.conn, case.case_id
         review_round = 1 + len(case.context.get("info_rounds", []))
         step = f"review:{review_round}"
         proposal = self.propose_once(

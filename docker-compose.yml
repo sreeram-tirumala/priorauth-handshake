@@ -15,6 +15,8 @@ x-app: &app
     PAYER_URL: http://payer:8002
     PROXY_URL: http://proxy:8000
     LLM_BACKEND: ${LLM_BACKEND:-stub}
+    AWS_REGION: ${AWS_REGION:-}
+    BEDROCK_MODEL_ID: ${BEDROCK_MODEL_ID:-}
     MODE: ${MODE:-protocol}
     PROVIDER_PARTNER_KEY: ${PROVIDER_PARTNER_KEY:-}
     PAYER_PARTNER_KEY: ${PAYER_PARTNER_KEY:-}
@@ -27,7 +29,7 @@ services:
   proxy:
     <<: *app
     command: ["uvicorn", "chaos.proxy:app", "--host", "0.0.0.0", "--port", "8000"]
-    ports: ["8000:8000"]
+    ports: ["127.0.0.1:8000:8000"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 5s
@@ -38,7 +40,7 @@ services:
     <<: *app
     command: ["uvicorn", "agents.provider.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8001"]
     volumes: ["provider-db:/data"]
-    ports: ["8001:8001"]
+    ports: ["127.0.0.1:8001:8001"]
     environment:
       <<: *app-env
       PEER_URL: http://proxy:8000/payer
@@ -54,7 +56,7 @@ services:
     <<: *app
     command: ["uvicorn", "agents.payer.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8002"]
     volumes: ["payer-db:/data"]
-    ports: ["8002:8002"]
+    ports: ["127.0.0.1:8002:8002"]
     environment:
       <<: *app-env
       PEER_URL: http://proxy:8000/provider

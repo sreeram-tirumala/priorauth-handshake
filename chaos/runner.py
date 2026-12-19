@@ -34,6 +34,7 @@ from chaos.profiles import PROFILES, get_profile  # noqa: E402
 from protocol.db import parse_ts  # noqa: E402
 
 PATIENTS = 5
+BEDROCK_CASE_CAP = 200  # total live-model cases allowed, over every runs.csv under results/
 # The only sample patient whose policy path ends at a human (evidence not documented).
 EXPECTED_ESCALATION = {"synthetic-pt-002"}
 MARGIN_S, GRACE_S, TIMEOUT_EXTRA_S, SETTLE_S = 10, 20, 30, 4
@@ -55,6 +56,20 @@ def case_ttl(cases: int) -> float:
 
 def patient_for(i: int) -> str:
     return f"synthetic-pt-{i % PATIENTS + 1:03d}"
+
+
+def bedrock_cases_used(results_root: Path = ROOT / "results") -> int:
+    used = 0
+    for path in results_root.rglob("runs.csv"):
+        with path.open(newline="") as f:
+            used += sum(int(r["cases"]) for r in csv.DictReader(f) if r["llm"] == "bedrock")
+    return used
+
+
+def check_bedrock_budget(cases: int, results_root: Path = ROOT / "results") -> None:
+    used = bedrock_cases_used(results_root)
+    if used + cases > BEDROCK_CASE_CAP:
+        raise SystemExit(f"refusing: {used} bedrock cases already recorded, {cases} more exceeds {BEDROCK_CASE_CAP}")
 
 
 def git_commit() -> str:
@@ -120,6 +135,8 @@ def run(
     check: Callable[[Snapshot], list[Violation]] = check_all,
 ) -> tuple[dict, list[Violation]]:
     profile = get_profile(profile).name
+    if llm == "bedrock":
+        check_bedrock_budget(cases)
     ttl = ttl or case_ttl(cases)
     started = datetime.now(UTC)
     run_id = f"{started:%Y%m%dT%H%M%S}-{mode}-{profile}-s{seed}-n{cases}"
@@ -137,6 +154,8 @@ def run(
         "RELAY_THREADS": "8",
         "LLM_BACKEND": llm,
         "LLM_SEED": str(seed),
+        # Token counts come from BedrockLLM's INFO log lines; traces go beside the databases.
+        **({"LOG_LEVEL": "INFO", "OTEL_TRACES_FILE": str(workdir / "traces.jsonl")} if llm == "bedrock" else {}),
         **(extra_env or {}),
     }
     case_ids = [f"case-{seed}-{i:04d}" for i in range(cases)]
@@ -273,7 +292,7 @@ def _save_failing(directory: Path, row: dict, violations: list[Violation]) -> No
     )
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--mode", default="protocol", choices=("protocol", "naive"))
     ap.add_argument("--profile", default="drop_dup", help=", ".join(PROFILES))
@@ -281,10 +300,11 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--llm", default="stub", choices=("stub", "bedrock"))
     ap.add_argument("--results-dir", type=Path, default=ROOT / "results")
-    args = ap.parse_args()
+    ap.add_argument("--ttl", type=float, help="case deadline in seconds (default grows with --cases)")
+    args = ap.parse_args(argv)
     row, violations = run(
         mode=args.mode, profile=args.profile, cases=args.cases, seed=args.seed, llm=args.llm,
-        results_dir=args.results_dir.resolve(),
+        results_dir=args.results_dir.resolve(), ttl=args.ttl,
     )
     print(json.dumps(row, indent=2))
     for v in violations[:10]:

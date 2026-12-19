@@ -33,6 +33,7 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from agents import naive
+from agents.tracing import Tracing
 from chaos import faults
 from llm.base import LLM
 from protocol.cases import CaseRow, audit_log, get_case, state_hash
@@ -67,6 +68,8 @@ class Settings:
     # (and the batch it strands) must be small compared with the case deadline.
     relay_lease_s: float = 8.0
     relay_batch: int = 4
+    trace_file: str | None = None
+    trace_console: bool = False
 
     def __post_init__(self) -> None:
         if self.relay_lease_s <= HTTP_TIMEOUT_S:
@@ -91,6 +94,8 @@ class Settings:
             mode=e.get("MODE") or "protocol",
             relay_lease_s=float(e.get("RELAY_LEASE_S") or 8),
             relay_batch=int(e.get("RELAY_BATCH") or 4),
+            trace_file=e.get("OTEL_TRACES_FILE") or None,
+            trace_console=e.get("OTEL_CONSOLE") == "1",
         )
 
 
@@ -123,6 +128,7 @@ class Agent(ABC):
         self.clock = clock
         self.client = client or _Client(self.role, timeout=5.0)
         self.naive = settings.mode == "naive"
+        self.tracing = Tracing(self.role.value, file=settings.trace_file, console=settings.trace_console)
         self._local = threading.local()
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
@@ -153,7 +159,8 @@ class Agent(ABC):
 
     def receive(self, body: bytes) -> Receipt:
         def handler(conn, env: Envelope, case: CaseRow | None) -> str | None:
-            reply = self.handle(conn, env, case)
+            with self.tracing.span(f"receive {env.type.value}", parent=env.traceparent, case_id=env.case_id):
+                reply = self.handle(conn, env, case)
             faults.crash(f"{self.role.value}.before_commit", env.case_id)
             return reply
 
@@ -192,13 +199,30 @@ class Agent(ABC):
     ) -> str:
         """Queue a message inside `unit_of_work` (transactional outbox; naive: send after commit)."""
         self._local.queued = True
+        traceparent = self.tracing.traceparent()
         if self.naive:
-            row = naive.build_message(conn, case_id=case_id, type=type, payload=payload, deadline_at=deadline_at)
+            row = naive.build_message(
+                conn, case_id=case_id, type=type, payload=payload, deadline_at=deadline_at, traceparent=traceparent
+            )
             self._local.outgoing.append(row)
             return row.message_id
         return enqueue_outbox(
-            conn, case_id=case_id, type=type, payload=payload, now=self.clock(), deadline_at=deadline_at
+            conn, case_id=case_id, type=type, payload=payload, now=self.clock(), deadline_at=deadline_at,
+            traceparent=traceparent,
         )
+
+    def trace_parent(self, case_id: str) -> str | None:
+        """Where a later worker step belongs: the last message this case applied.
+
+        Read from the inbox, not kept in the case, so tracing never touches business state.
+        """
+        if not self.tracing.enabled:
+            return None
+        row = self.conn.execute(
+            "SELECT envelope_json FROM inbox WHERE case_id = ? AND ack_status = 'applied' ORDER BY seq DESC LIMIT 1",
+            (case_id,),
+        ).fetchone()
+        return json.loads(row["envelope_json"]).get("traceparent") if row else None
 
     # ------------------------------------------------------------ decisions
 
@@ -208,7 +232,16 @@ class Agent(ABC):
             fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
             os.write(fd, f"{self.role.value} {case_id} {step}\n".encode())
             os.close(fd)
-        obj = self.llm.propose(system=system, prompt=prompt, schema=schema)
+        with self.tracing.span("model call", case_id=case_id, step=step, model=self.llm.name) as span:
+            if hasattr(self.llm, "propose_with_info"):
+                obj, info = self.llm.propose_with_info(system=system, prompt=prompt, schema=schema)
+                if span:
+                    span.set_attributes({
+                        "model_id": info.model_id, "input_tokens": info.input_tokens,
+                        "output_tokens": info.output_tokens, "model_calls": info.model_calls,
+                    })
+            else:
+                obj = self.llm.propose(system=system, prompt=prompt, schema=schema)
         faults.crash(f"{self.role.value}.after_llm", case_id)
         return obj
 

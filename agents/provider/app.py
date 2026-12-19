@@ -49,7 +49,7 @@ class ProviderAgent(Agent):
         """Open a case and queue the submit_request. Calling it again for the same case is a no-op."""
         chart = chart_reader.load_chart(patient_id)
         payload = chart_reader.submission(chart)
-        with self.unit_of_work(case_id) as conn:
+        with self.tracing.span("submit", case_id=case_id), self.unit_of_work(case_id) as conn:
             if existing := get_case(conn, case_id):
                 return existing
             now = self.clock()
@@ -107,6 +107,11 @@ class ProviderAgent(Agent):
             return
         if case.state != State.PENDED:
             return
+        with self.tracing.span("answer", parent=self.trace_parent(case_id), case_id=case_id):
+            self._answer(case)
+
+    def _answer(self, case: CaseRow) -> None:
+        case_id = case.case_id
         pend = case.context["open_pend"]
         pend_id, items = pend["pend_id"], pend["requested_items"]
         step = f"answer:{pend_id}"
