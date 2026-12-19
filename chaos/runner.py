@@ -45,7 +45,7 @@ FIELDS = (
     "inv1", "inv2", "inv3", "inv4", "inv5", "inv6", "inv7", "cases_violating",
     "restarts", "dropped_request", "dropped_response", "duplicated", "delayed", "replayed", "forged",
     "forged_accepted", "p50_decision_s", "p95_decision_s",
-    "llm_calls", "input_tokens", "output_tokens",
+    "llm_calls", "input_tokens", "output_tokens", "model_calls",
 )
 
 
@@ -130,6 +130,7 @@ def run(
         "CHAOS_PROFILE": profile,
         "CHAOS_SEED": str(seed),
         "CHAOS_STATE_DIR": str(workdir / "crashes"),
+        "MODEL_CALL_LOG": str(workdir / "model_calls.log"),
         "CASE_TTL_S": str(ttl),
         "ESCALATE_MARGIN_S": str(MARGIN_S),
         "DECISION_GRACE_S": str(GRACE_S),
@@ -210,11 +211,16 @@ def run(
         "llm_calls": usage[0] if llm == "bedrock" else (len(decisions) if mode != "naive" else ""),
         "input_tokens": usage[1] if llm == "bedrock" else "",
         "output_tokens": usage[2] if llm == "bedrock" else "",
+        "model_calls": _lines(workdir / "model_calls.log"),
     }
     _append_row(results_dir / "runs.csv", row)
     if violations:
         _save_failing(results_dir / "failing_seeds", row, violations)
     return row, violations
+
+
+def _lines(path: Path) -> int:
+    return len(path.read_text().splitlines()) if path.exists() else 0
 
 
 def _bedrock_usage(workdir: Path) -> tuple[int, int, int]:
@@ -234,6 +240,14 @@ def _bedrock_usage(workdir: Path) -> tuple[int, int, int]:
 def _append_row(path: Path, row: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     new = not path.exists()
+    if not new:
+        with path.open(newline="") as f:
+            old = list(csv.DictReader(f))
+        if old and tuple(old[0]) != FIELDS:  # a column was added since; old rows get it empty
+            with path.open("w", newline="") as f:
+                writer = csv.DictWriter(f, fieldnames=FIELDS, restval="")
+                writer.writeheader()
+                writer.writerows(old)
     with path.open("a", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=FIELDS)
         if new:
@@ -244,7 +258,7 @@ def _append_row(path: Path, row: dict) -> None:
 def _save_failing(directory: Path, row: dict, violations: list[Violation]) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     rerun = "python chaos/runner.py --mode {mode} --profile {profile} --cases {cases} --seed {seed}".format(**row)
-    (directory / f"{row['mode']}_{row['profile']}_seed{row['seed']}_n{row['cases']}.json").write_text(
+    (directory / "{mode}_{profile}_seed{seed}_n{cases}_at_{git_commit}.json".format(**row)).write_text(
         json.dumps(
             {
                 "rerun": rerun,
@@ -266,8 +280,12 @@ def main() -> int:
     ap.add_argument("--cases", type=int, default=100)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--llm", default="stub", choices=("stub", "bedrock"))
+    ap.add_argument("--results-dir", type=Path, default=ROOT / "results")
     args = ap.parse_args()
-    row, violations = run(mode=args.mode, profile=args.profile, cases=args.cases, seed=args.seed, llm=args.llm)
+    row, violations = run(
+        mode=args.mode, profile=args.profile, cases=args.cases, seed=args.seed, llm=args.llm,
+        results_dir=args.results_dir.resolve(),
+    )
     print(json.dumps(row, indent=2))
     for v in violations[:10]:
         print(f"  inv{v.invariant} {v.case_id}: {v.detail}")

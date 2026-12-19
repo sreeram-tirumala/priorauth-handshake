@@ -25,6 +25,6 @@ def test_violating_run_saves_the_seed_and_rerun_command(tmp_path):
 
     row, _ = run(mode="protocol", profile="none", cases=3, seed=9, results_dir=tmp_path, check=with_injected_violation)
     assert row["inv1"] == 1
-    saved = json.loads((tmp_path / "failing_seeds" / "protocol_none_seed9_n3.json").read_text())
+    saved = json.loads((tmp_path / "failing_seeds" / f"protocol_none_seed9_n3_at_{row['git_commit']}.json").read_text())
     assert saved["rerun"].endswith("--mode protocol --profile none --cases 3 --seed 9")
     assert saved["first_violations"][0]["detail"] == "injected by the test"

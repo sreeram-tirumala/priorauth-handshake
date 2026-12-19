@@ -78,3 +78,12 @@ Each entry: phase, choice, why, how to undo. Entries marked **LOOK** are ones th
   1 of 100 cases in drop_dup_crashes, seed 1.
 - Not fixed: it needs a change to relay.py (your file). Suggested: let `run_once` take `base`/`cap`, with a
   failing test first.
+
+## D13 (3) `model_calls` is a new runs.csv column
+- The older `llm_calls` counted stored decision rows (blank for naive). `model_calls` counts calls actually
+  made, in both modes. Old rows keep their meaning.
+- Undo: drop the column.
+
+## D14 (3) Timing runs live in results/timing/
+- Gate 1 round 2 still asked for this; taken as the reviewer's safer option. No run row is ever deleted.
+- Undo: delete the directory.

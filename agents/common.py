@@ -202,6 +202,16 @@ class Agent(ABC):
 
     # ------------------------------------------------------------ decisions
 
+    def _ask[T: BaseModel](self, case_id: str, step: str, *, system: str, prompt: str, schema: type[T]) -> T:
+        """Call the model. Each call is counted before it is made, so a crash during it still counts."""
+        if path := os.environ.get("MODEL_CALL_LOG"):
+            fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+            os.write(fd, f"{self.role.value} {case_id} {step}\n".encode())
+            os.close(fd)
+        obj = self.llm.propose(system=system, prompt=prompt, schema=schema)
+        faults.crash(f"{self.role.value}.after_llm", case_id)
+        return obj
+
     def propose_once[T: BaseModel](
         self, case_id: str, step: str, *, system: str, prompt: str, schema: type[T]
     ) -> T:
@@ -211,14 +221,11 @@ class Agent(ABC):
         a crash afterwards replays the stored answer instead of asking again.
         """
         if self.naive:  # nothing is stored, so a crash means asking again
-            obj = self.llm.propose(system=system, prompt=prompt, schema=schema)
-            faults.crash(f"{self.role.value}.after_llm", case_id)
-            return obj
+            return self._ask(case_id, step, system=system, prompt=prompt, schema=schema)
         select = "SELECT proposal_json FROM decisions WHERE case_id = ? AND step = ?"
         row = self.conn.execute(select, (case_id, step)).fetchone()
         if row is None:
-            obj = self.llm.propose(system=system, prompt=prompt, schema=schema)  # no transaction open
-            faults.crash(f"{self.role.value}.after_llm", case_id)
+            obj = self._ask(case_id, step, system=system, prompt=prompt, schema=schema)  # no transaction open
             with transaction(self.conn):
                 self.conn.execute(
                     "INSERT OR IGNORE INTO decisions (decision_id, case_id, step, model, prompt_sha256,"
